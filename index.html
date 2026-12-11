@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minhas Contas Pro</title>
+<meta name="theme-color" content="#1f3b57">
+<meta name="description" content="Controle das contas da casa: cartão, contas do mês e entradas.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icones/favicon-32.png">
+<link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Minhas Contas">
+<style>
+  :root{
+    --n0:#2e7d32; --n1:#f9a825; --n2:#ef6c00; --n3:#c62828; --n4:#4a0000;
+    --azul:#1f3b57; --texto:#141414; --suave:#555; --fundo:#f2f3f5; --borda:#d6d8dc;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--fundo);color:var(--texto);
+    font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:18px;line-height:1.35}
+  button,input,textarea{font-family:inherit;font-size:inherit;touch-action:manipulation}
+  button{cursor:pointer}
+  .app{max-width:540px;margin:0 auto;padding:14px 14px 110px}
+  .tela{display:none}.tela.ativa{display:block}
+  h1{font-size:24px;margin:2px 0 2px}
+  h2{font-size:19px;margin:22px 0 10px}
+  .sub{color:var(--suave);font-size:16px;margin:0 0 14px}
+  .card{background:#fff;border:1px solid var(--borda);border-radius:16px;padding:16px;margin-bottom:14px}
+  .n0{color:var(--n0)} .n1{color:#9a6700} .n2{color:var(--n2)} .n3{color:var(--n3)} .n4{color:var(--n4)}
+  .bg0{background:var(--n0)} .bg1{background:var(--n1)} .bg2{background:var(--n2)} .bg3{background:var(--n3)} .bg4{background:var(--n4)}
+  .nota{font-size:15px;color:var(--suave)}
+  a{color:var(--azul)}
+
+  /* Medidor */
+  .medidor .topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .medidor .valor{font-size:34px;font-weight:800;line-height:1.1}
+  .medidor .de{color:var(--suave);font-size:16px;margin-top:2px}
+  .selo{color:#fff;border-radius:999px;padding:6px 12px;font-weight:800;font-size:16px;white-space:nowrap}
+  .pct{font-size:52px;font-weight:900;text-align:center;margin:10px 0 4px;line-height:1}
+  .nomeNivel{text-align:center;font-weight:800;font-size:19px;margin-bottom:12px}
+  .trilho{position:relative;height:26px;border-radius:13px;background:#e3e5e8;overflow:hidden}
+  .trilho .enchido{height:100%;border-radius:13px;transition:width .5s}
+  .marcas{position:relative;height:24px;font-size:13px;color:var(--suave)}
+  .marcas span{position:absolute;transform:translateX(-50%);top:4px;white-space:nowrap}
+  .marcas span.meta{color:var(--azul);font-weight:800}
+  .linha-m{position:absolute;top:0;bottom:0;width:2px;background:rgba(0,0,0,.25)}
+  .linha-m.meta{width:3px;background:var(--azul)}
+
+  .grade2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .mini{background:#fff;border:1px solid var(--borda);border-radius:14px;padding:12px}
+  .mini .r{font-size:14px;color:var(--suave)}
+  .mini .v{font-size:20px;font-weight:800;margin-top:2px}
+  .aviso-velho{background:#fff4e5;border:1px solid #f5c27a;color:#7a4500;border-radius:12px;padding:10px 12px;font-size:16px;margin-bottom:14px}
+  .bt{display:block;width:100%;min-height:62px;border:0;border-radius:14px;font-size:19px;font-weight:800;color:#fff;background:var(--azul);margin-bottom:12px}
+  .bt:active{opacity:.85}
+  .bt.sec{background:#fff;color:var(--azul);border:2px solid var(--azul)}
+  .bt.verde{background:var(--n0)}
+  .hist{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
+  .hist:last-child{border-bottom:0}
+  .hist .nm{width:96px;font-size:15px;font-weight:700}
+  .hist .bar{flex:1;height:12px;background:#eceef1;border-radius:6px;overflow:hidden}
+  .hist .bar div{height:100%}
+  .hist .vl{width:118px;text-align:right;font-size:15px;font-weight:700}
+
+  /* Navegação de mês */
+  .navega{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .seta{min-width:56px;min-height:52px;border:2px solid var(--azul);background:#fff;color:var(--azul);border-radius:12px;font-size:22px;font-weight:800}
+  .seta:disabled{opacity:.25}
+  .titulo-nav{flex:1;text-align:center;font-size:21px;font-weight:800}
+
+  /* Contas */
+  .conta{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--borda);border-left:6px solid #b0b4ba;border-radius:12px;padding:10px 10px 10px 12px;margin-bottom:9px}
+  .conta.pago{border-left-color:var(--n0);opacity:.72}
+  .conta.vencida{border-left-color:var(--n3)}
+  .conta.vence-logo{border-left-color:var(--n2)}
+  .conta .info{flex:1;min-width:0}
+  .conta .nome{font-weight:800;font-size:17px;overflow-wrap:anywhere}
+  .conta .det{font-size:14px;color:var(--suave)}
+  .conta .val{font-weight:800;font-size:17px;white-space:nowrap}
+  .tag{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+  .tag.q{background:#ede7f6;color:#4527a0} .tag.c{background:#e3f2fd;color:#0d47a1} .tag.u{background:#e8f5e9;color:#1b5e20}
+  .bt-pagar{min-width:84px;min-height:48px;border:2px solid var(--n0);background:#fff;color:var(--n0);border-radius:10px;font-weight:800;font-size:15px}
+  .bt-desf{min-width:84px;min-height:48px;border:1px solid #bbb;background:#f6f6f6;color:#333;border-radius:10px;font-size:13px;font-weight:700;white-space:pre-line}
+
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{flex:1;min-height:48px;border:2px solid #9aa0a6;background:#fff;border-radius:12px;font-weight:700;font-size:16px;color:#111;padding:0 8px}
+  .chip.sel{background:var(--azul);color:#fff;border-color:var(--azul)}
+  .conta .info{cursor:pointer}
+
+  .pl{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:6px;align-items:center;margin-bottom:8px}
+  .pl .campo{min-height:46px;padding:6px 8px;text-align:right}
+  .pl .s{font-size:15px;font-weight:800}
+  .pl .s small{display:block;color:var(--suave);font-weight:600;font-size:13px}
+
+  /* Mês */
+  .lq{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:18px}
+  .lq b{font-size:21px}
+  .saldo{border-top:2px solid #e3e5e8;margin-top:8px;padding-top:10px;text-align:center}
+  .saldo .rot{font-weight:800}
+  .saldo .val{font-size:36px;font-weight:900}
+  .fonte{display:flex;align-items:center;gap:12px;width:100%;min-height:70px;background:#fff;border:2px solid var(--borda);border-radius:14px;padding:10px 14px;margin-bottom:10px;text-align:left;font-weight:800;font-size:18px;color:#111}
+  .fonte small{display:block;font-weight:600;font-size:14px;color:var(--suave)}
+  .fonte .e{font-size:28px}
+  .ent{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eee}
+  .ent:last-child{border-bottom:0}
+  .ent .i{flex:1}
+  .ent .x{min-width:44px;min-height:44px;border:1px solid #ddd;background:#fafafa;border-radius:10px;color:var(--n3);font-weight:800}
+  .divisao{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:8px 0}
+  .cmp{display:grid;grid-template-columns:1fr auto auto;gap:4px 10px;font-size:15px;align-items:center}
+  .cmp .h{font-weight:800;color:var(--suave);font-size:13px}
+  .cmp .d{text-align:right;font-weight:800;white-space:nowrap}
+  .cmp .a{text-align:right;color:var(--suave);white-space:nowrap}
+  .mes-linha{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:76px;background:#fff;border:1px solid var(--borda);border-radius:14px;padding:10px 14px;margin-bottom:9px;text-align:left;color:#111}
+  .mes-linha .nm{font-size:20px;font-weight:800}
+  .mes-linha .vals{text-align:right;font-size:15px;font-weight:700;line-height:1.3}
+
+  /* Ajustes */
+  label{display:block;font-weight:700;font-size:16px;margin:12px 0 6px}
+  .campo{width:100%;min-height:52px;padding:8px 12px;border:2px solid #9aa0a6;border-radius:12px;background:#fff}
+  .linha2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .linha3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+
+  /* Navegação inferior */
+  .nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--borda);display:flex;z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+  .nav button{flex:1;min-height:64px;border:0;background:none;font-size:13px;font-weight:700;color:#666}
+  .nav button span{display:block;font-size:23px}
+  .nav button.on{color:var(--azul)}
+
+  /* Avisos e janelas */
+  .cobertura{position:fixed;inset:0;background:rgba(255,255,255,.85);display:none;align-items:center;justify-content:center;z-index:70;font-weight:800;font-size:20px;flex-direction:column;gap:12px}
+  .cobertura.on{display:flex}
+  .giro{width:46px;height:46px;border:6px solid #ccc;border-top-color:var(--azul);border-radius:50%;animation:g 1s linear infinite}
+  @keyframes g{to{transform:rotate(360deg)}}
+  .toast{position:fixed;left:12px;right:12px;bottom:80px;max-width:516px;margin:0 auto;background:#1d1d1d;color:#fff;border-radius:14px;padding:14px 16px;font-size:16px;font-weight:600;display:none;z-index:65}
+  .toast.on{display:block}.toast.ruim{background:var(--n3)}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:60}
+  .modal.on{display:flex}
+  .folha{background:#fff;width:100%;max-width:540px;border-radius:18px 18px 0 0;padding:18px 16px 24px;max-height:92vh;overflow:auto}
+  .folha h3{margin:0 0 4px;font-size:20px}
+  .grande{font-size:30px;font-weight:800;text-align:right}
+
+  /* Entrada com PIN */
+  .login{position:fixed;inset:0;background:var(--fundo);z-index:58;display:none;overflow:auto}
+  .login.on{display:block}
+  .lbox{max-width:420px;margin:0 auto;padding:36px 20px 40px}
+  .lbox .logo{display:block;width:96px;height:96px;margin:0 auto 10px;border-radius:22px;box-shadow:0 6px 18px rgba(31,59,87,.25)}
+  .lbox h1{text-align:center;margin:0 0 4px}
+  .lbox .sub{text-align:center}
+  .lbox .campo.grande{text-align:center;letter-spacing:8px;margin-bottom:12px}
+  .lk{display:block;background:none;border:0;color:var(--azul);font-weight:700;padding:12px;width:100%;font-size:16px}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= CARTÃO ================= -->
+  <section id="cartao" class="tela ativa">
+    <h1 id="cNome">Minhas Contas Pro</h1>
+    <p class="sub" id="cCiclo">Carregando…</p>
+    <div class="card medidor">
+      <div class="topo">
+        <div><div class="valor" id="cValor">—</div><div class="de" id="cDe"></div></div>
+        <div class="selo" id="cSelo"></div>
+      </div>
+      <div class="pct" id="cPct">—</div>
+      <div class="nomeNivel" id="cNivel"></div>
+      <div class="trilho" id="cTrilho"><div class="enchido" id="cBarra" style="width:0"></div></div>
+      <div class="marcas" id="cMarcas"></div>
+    </div>
+    <div id="cVelho"></div>
+    <div class="grade2">
+      <div class="mini"><div class="r">Até o teto</div><div class="v" id="cSobra">—</div></div>
+      <div class="mini"><div class="r" id="cMetaR">Até a meta</div><div class="v" id="cMeta">—</div></div>
+      <div class="mini"><div class="r">Faltam para fechar</div><div class="v" id="cDias">—</div></div>
+      <div class="mini"><div class="r" id="cSemanaR">Por semana (meta)</div><div class="v" id="cSemana">—</div></div>
+    </div>
+    <div class="card" id="cPlano"></div>
+    <div class="card" id="cProj" style="display:none"></div>
+    <button class="bt" onclick="abrirAtualizar()">✏️ ATUALIZAR VALOR DA FATURA</button>
+    <p class="sub" id="cAtual" style="text-align:center"></p>
+    <h2>Faturas anteriores</h2>
+    <div class="card" id="cHist"><span class="nota">Carregando…</span></div>
+    <p class="nota">Para saber o que compõe a fatura, use a sua skill de controle da fatura com o PDF do mês.</p>
+  </section>
+
+  <!-- ================= CONTAS ================= -->
+  <section id="contas" class="tela">
+    <h1>Contas do mês</h1>
+    <div class="navega">
+      <button class="seta" onclick="mudarContas(-1)" aria-label="Mês anterior">◀</button>
+      <div class="titulo-nav" id="kMes"></div>
+      <button class="seta" onclick="mudarContas(1)" aria-label="Próximo mês">▶</button>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;font-weight:800;gap:10px"><span id="kQtd"></span><span id="kTot"></span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;font-size:18px"><span>Falta pagar</span><b id="kFalta" style="font-size:22px"></b></div>
+      <div class="trilho" style="height:14px;margin-top:10px"><div class="enchido bg0" id="kBarra" style="width:0"></div></div>
+    </div>
+    <button class="bt sec" onclick="abrirConta(null)">➕ ADICIONAR DESPESA</button>
+    <p class="nota" style="margin:-4px 0 12px">Toque no nome de uma despesa para editar ou remover.</p>
+    <div id="kLista"></div>
+  </section>
+
+  <!-- ================= MÊS ================= -->
+  <section id="mes" class="tela">
+    <h1>Resumo do mês</h1>
+    <div class="navega">
+      <button class="seta" onclick="mudarMes(-1)" aria-label="Mês anterior">◀</button>
+      <div class="titulo-nav" id="mMes"></div>
+      <button class="seta" onclick="mudarMes(1)" aria-label="Próximo mês">▶</button>
+    </div>
+    <div class="card">
+      <div class="lq"><span>Entrou</span><b class="n0" id="mEntrou">—</b></div>
+      <div class="lq"><span>Contas do mês</span><b class="n3" id="mSaiu">—</b></div>
+      <div class="lq nota"><span>Já pago</span><span id="mPago">—</span></div>
+      <div class="saldo"><div class="rot" id="mRotSaldo">Sobra</div><div class="val" id="mSaldo">—</div></div>
+      <div class="nota" id="mAnt" style="text-align:center"></div>
+    </div>
+
+    <h2>Entradas</h2>
+    <div id="mFontes"></div>
+    <div class="card" id="mEntradas"></div>
+    <div class="card" id="mDivisao" style="display:none"></div>
+
+    <h2>Este mês x mês anterior</h2>
+    <div class="card" id="mCmp"></div>
+    <button class="bt sec" onclick="abrirAno()">📅 VER O ANO TODO</button>
+  </section>
+
+  <!-- ================= ANO ================= -->
+  <section id="ano" class="tela">
+    <button class="bt sec" style="width:auto;padding:0 18px;min-height:50px" onclick="irAba('mes')">← Voltar</button>
+    <div class="navega">
+      <button class="seta" id="aAnt" onclick="mudarAno(-1)" aria-label="Ano anterior">◀</button>
+      <div class="titulo-nav" id="aTitulo"></div>
+      <button class="seta" id="aProx" onclick="mudarAno(1)" aria-label="Próximo ano">▶</button>
+    </div>
+    <div class="card">
+      <div class="lq"><span>Entrou no ano</span><b class="n0" id="aEntrou">—</b></div>
+      <div class="lq"><span>Contas no ano</span><b class="n3" id="aSaiu">—</b></div>
+      <div class="saldo"><div class="rot" id="aRot">Sobra</div><div class="val" id="aSaldo">—</div></div>
+    </div>
+    <p class="nota">Toque num mês para abrir o resumo.</p>
+    <div id="aMeses"></div>
+  </section>
+
+  <!-- ================= AJUSTES ================= -->
+  <section id="ajustes" class="tela">
+    <h1>Ajustes</h1>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div>Você está como <b id="jQuem">—</b></div>
+        <button class="bt sec" style="width:auto;min-height:44px;padding:0 14px;margin:0;font-size:15px" onclick="sair()">Sair</button>
+      </div>
+    </div>
+    <div class="card">
+      <b>Acesso</b>
+      <p class="nota" style="margin:4px 0 10px">Envie por e-mail um link para a pessoa criar o próprio PIN no celular dela. O link vale por 48 horas e funciona uma vez.</p>
+      <div id="jConvites"></div>
+      <button class="bt sec" onclick="abrir('mTrocarPin')">Trocar meu PIN</button>
+    </div>
+    <div class="card">
+      <label for="jCartao">Nome do cartão</label>
+      <input class="campo" id="jCartao" maxlength="40">
+      <div class="linha2">
+        <div><label for="jTeto">Teto (R$)</label><input class="campo" id="jTeto" inputmode="decimal"></div>
+        <div><label for="jMeta">Meta (R$)</label><input class="campo" id="jMeta" inputmode="decimal"></div>
+        <div><label for="jFech">Dia que fecha</label><input class="campo" id="jFech" inputmode="numeric"></div>
+        <div><label for="jVenc">Dia que vence</label><input class="campo" id="jVenc" inputmode="numeric"></div>
+      </div>
+      <label>Faixas de alerta (%)</label>
+      <div class="linha3">
+        <input class="campo" id="jF1" inputmode="numeric" aria-label="Primeira faixa">
+        <input class="campo" id="jF2" inputmode="numeric" aria-label="Segunda faixa">
+        <input class="campo" id="jF3" inputmode="numeric" aria-label="Terceira faixa">
+      </div>
+      <label for="jEmails">E-mails (alertas e resumo semanal)</label>
+      <textarea class="campo" id="jEmails" rows="3"></textarea>
+      <p class="nota">Quando o ciclo tem plano semanal, o teto da fatura é o total do plano. O alerta sai quando a fatura atualizada passa de uma faixa nova (uma vez por faixa em cada fatura). O resumo das contas da semana sai toda segunda-feira de manhã.</p>
+      <button class="bt" onclick="salvarAjustes()" style="margin-top:14px">SALVAR AJUSTES</button>
+    </div>
+    <div class="card nota">
+      Contas fixas, vencimentos e parcelas ficam na aba <b>Contas Fixas</b> da
+      <a id="jLink" href="#" target="_blank">planilha</a>. Tipo <b>Quitação</b> = dívidas de cartões antigos que estão sendo pagas.
+    </div>
+  </section>
+</div>
+
+<nav class="nav">
+  <button class="on" data-t="cartao" onclick="irAba('cartao')"><span>💳</span>Cartão</button>
+  <button data-t="contas" onclick="irAba('contas')"><span>📋</span>Contas</button>
+  <button data-t="mes" onclick="irAba('mes')"><span>💰</span>Mês</button>
+  <button data-t="ajustes" onclick="irAba('ajustes')"><span>⚙️</span>Ajustes</button>
+</nav>
+
+<!-- Entrada com PIN -->
+<div class="login" id="login">
+  <div class="lbox">
+    <img class="logo" src="icones/icone-192.png" alt="">
+    <h1>Minhas Contas Pro</h1>
+    <p class="sub">Contas da casa de Nillo e Dani</p>
+    <div id="lEscolha">
+      <p class="nota" style="text-align:center">Quem está entrando?</p>
+      <div id="lPessoas"><p class="nota" style="text-align:center">Carregando…</p></div>
+    </div>
+    <div id="lPin" style="display:none">
+      <p style="text-align:center;font-weight:700" id="lOla"></p>
+      <input class="campo grande" id="inPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••••" onkeydown="if(event.key==='Enter')entrar()">
+      <button class="bt" onclick="entrar()">ENTRAR</button>
+      <button class="bt sec" onclick="pedirLink()">Primeiro acesso ou esqueci o PIN: receber link no meu e-mail</button>
+      <button class="lk" onclick="voltarEscolha()">← Trocar pessoa</button>
+    </div>
+    <div id="lCriar" style="display:none">
+      <p style="text-align:center" id="lCriarTxt"></p>
+      <input class="campo grande" id="inPin1" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="novo PIN">
+      <input class="campo grande" id="inPin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="repita o PIN" onkeydown="if(event.key==='Enter')criarPinNovo()">
+      <button class="bt verde" onclick="criarPinNovo()">CRIAR PIN E ENTRAR</button>
+      <p class="nota" style="text-align:center">Use 6 números que só você saiba. Evite datas de aniversário e sequências.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Trocar PIN -->
+<div class="modal" id="mTrocarPin">
+  <div class="folha">
+    <h3>Trocar meu PIN</h3>
+    <label for="tpAtual">PIN atual</label>
+    <input class="campo grande" id="tpAtual" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
+    <label for="tpNovo">Novo PIN</label>
+    <input class="campo grande" id="tpNovo" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <label for="tpNovo2">Repita o novo PIN</label>
+    <input class="campo grande" id="tpNovo2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <div style="height:12px"></div>
+    <button class="bt verde" onclick="trocarPin()">SALVAR NOVO PIN</button>
+    <button class="bt sec" onclick="fechar('mTrocarPin')">Cancelar</button>
+  </div>
+</div>
+
+<!-- Atualizar fatura -->
+<div class="modal" id="mFatura">
+  <div class="folha">
+    <h3>Valor atual da fatura</h3>
+    <p class="nota" style="margin:0 0 10px">Veja o total da <b>fatura aberta</b> no app da Caixa e digite aqui.</p>
+    <input class="campo grande" id="inFatura" inputmode="decimal" autocomplete="off">
+    <div style="height:12px"></div>
+    <button class="bt" onclick="salvarFatura()">SALVAR</button>
+    <button class="bt sec" onclick="fechar('mFatura')">Cancelar</button>
+  </div>
+</div>
+
+<!-- Pagar conta -->
+<div class="modal" id="mPagar">
+  <div class="folha">
+    <h3 id="pNome"></h3>
+    <label for="inPagValor">Valor pago (R$)</label>
+    <input class="campo grande" id="inPagValor" inputmode="decimal" autocomplete="off">
+    <label for="inPagData">Data do pagamento</label>
+    <input class="campo" id="inPagData" type="date">
+    <div style="height:14px"></div>
+    <button class="bt verde" onclick="confirmarPagamento()">✓ MARCAR COMO PAGA</button>
+    <button class="bt sec" onclick="fechar('mPagar')">Cancelar</button>
+  </div>
+</div>
+
+<!-- Nova entrada -->
+<div class="modal" id="mEntrada">
+  <div class="folha">
+    <h3 id="eTitulo">Nova entrada</h3>
+    <div id="eNomeBox"><label for="inEntNome">De onde veio?</label><input class="campo" id="inEntNome" maxlength="40" placeholder="Ex.: 13º, restituição IR"></div>
+    <label for="inEntValor">Valor (R$)</label>
+    <input class="campo grande" id="inEntValor" inputmode="decimal" autocomplete="off">
+    <p class="nota" id="eDica"></p>
+    <button class="bt verde" onclick="confirmarEntrada()">SALVAR ENTRADA</button>
+    <button class="bt sec" onclick="fechar('mEntrada')">Cancelar</button>
+  </div>
+</div>
+
+<!-- Plano semanal -->
+<div class="modal" id="mPlano">
+  <div class="folha">
+    <h3>Plano semanal do ciclo</h3>
+    <p class="nota" id="plInfo" style="margin:0 0 10px"></p>
+    <div id="plLinhas"></div>
+    <div class="lq" style="border-top:2px solid #e3e5e8;margin-top:6px;padding-top:8px"><b>Teto do ciclo</b><b id="plTotal"></b></div>
+    <div style="height:10px"></div>
+    <button class="bt verde" onclick="salvarPlano()">SALVAR PLANO</button>
+    <button class="bt sec" onclick="fechar('mPlano')">Cancelar</button>
+  </div>
+</div>
+
+<!-- Incluir / editar despesa -->
+<div class="modal" id="mConta">
+  <div class="folha">
+    <h3 id="ctTitulo">Nova despesa</h3>
+    <label for="ctNome">Nome</label>
+    <input class="campo" id="ctNome" maxlength="70" placeholder="Ex.: Fatura Cartão Inter - JB Mudanças 10/12" oninput="lerParcelaDoNome()">
+    <div class="linha2">
+      <div><label for="ctValor">Valor (R$)</label><input class="campo" id="ctValor" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="ctDia">Dia de vencimento</label><input class="campo" id="ctDia" inputmode="numeric" placeholder="opcional"></div>
+    </div>
+    <label>Como se repete</label>
+    <div class="chips" id="ctModo">
+      <button class="chip" data-v="fixa" onclick="escolher('ctModo','fixa')">Todo mês</button>
+      <button class="chip" data-v="parcelada" onclick="escolher('ctModo','parcelada')">Parcelada</button>
+      <button class="chip" data-v="avulsa" onclick="escolher('ctModo','avulsa')">Só este mês</button>
+    </div>
+    <div class="linha2" id="ctParcBox">
+      <div><label for="ctK">Parcela deste mês</label><input class="campo" id="ctK" inputmode="numeric" oninput="dicaConta()"></div>
+      <div><label for="ctT">Total de parcelas</label><input class="campo" id="ctT" inputmode="numeric" oninput="dicaConta()"></div>
+    </div>
+    <label>Tipo</label>
+    <div class="chips" id="ctTipo">
+      <button class="chip" data-v="Fixa" onclick="escolher('ctTipo','Fixa')">Fixa</button>
+      <button class="chip" data-v="Quitação" onclick="escolher('ctTipo','Quitação')">Quitação</button>
+      <button class="chip" data-v="Cartão" onclick="escolher('ctTipo','Cartão')">Cartão</button>
+    </div>
+    <p class="nota" id="ctDica"></p>
+    <button class="bt verde" onclick="salvarConta()">SALVAR DESPESA</button>
+    <button class="bt" style="background:var(--n3)" id="ctRemover" onclick="removerConta()">Remover esta despesa</button>
+    <button class="bt sec" onclick="fechar('mConta')">Cancelar</button>
+  </div>
+</div>
+
+<div class="cobertura" id="cob"><div class="giro"></div><div id="cobTxt">Carregando…</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+  let C=null, K=null, M=null, A=null, PESSOAS=[], QUEM='', pagando=null, entFonte=null, tToast=null, ajustesOk=false;
+
+  function brl(v){ return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+  function num(s){ s=String(s||'').trim().replace(/[R$\s]/g,''); if(s.indexOf(',')>=0) s=s.replace(/\./g,'').replace(',','.'); const n=parseFloat(s); return isNaN(n)?NaN:n; }
+  function fmtCampo(v){ return Number(v||0).toFixed(2).replace('.',','); }
+  function el(t,c,x){ const e=document.createElement(t); if(c) e.className=c; if(x!=null) e.textContent=x; return e; }
+  function $(id){ return document.getElementById(id); }
+  function cobrir(t){ $('cobTxt').textContent=t||'Carregando…'; $('cob').classList.add('on'); }
+  function descobrir(){ $('cob').classList.remove('on'); }
+  function toast(t,ruim){ const x=$('toast'); x.textContent=t; x.classList.toggle('ruim',!!ruim); x.classList.add('on'); clearTimeout(tToast); tToast=setTimeout(()=>x.classList.remove('on'), ruim?7000:4000); }
+  function falhou(e){ descobrir(); toast((e&&e.message)?e.message:'Não deu certo. Verifique a internet.', true); }
+  function fechar(id){ $(id).classList.remove('on'); }
+  function abrir(id){ $(id).classList.add('on'); }
+  /* ---------------- Conversa com o servidor (Apps Script) ---------------- */
+  const API='https://script.google.com/macros/s/AKfycbw-ooTyGA8QnOHPIoDp6CyFIerdQMr43G9xt_iJm1xniWAG3Z-K5-6ZAigXJvGWqDEO/exec';
+  let TOKEN='';
+  async function chamar(acao,args){
+    let r;
+    try{ r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:acao,args:args||[],token:TOKEN})}); }
+    catch(e){ throw new Error('Sem conexão. Verifique a internet.'); }
+    let j; try{ j=await r.json(); }catch(e){ throw new Error('O servidor não respondeu. Tente de novo.'); }
+    if(!j.ok){ const e=new Error(j.erro||'Não deu certo.'); e.auth=!!j.auth; throw e; }
+    return j.dados;
+  }
+  function rodar(fn,args,ok,txt){
+    cobrir(txt);
+    chamar(fn,args).then(x=>{ descobrir(); ok(x); }).catch(e=>{ descobrir(); if(e.auth){ sairLocal(); mostrarLogin(); } falhou(e); });
+  }
+  function guardar(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  function ler(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
+  function somaMes(ym,n){ let a=Number(ym.slice(0,4)), m=Number(ym.slice(5,7))+n; while(m<1){m+=12;a--;} while(m>12){m-=12;a++;} return a+'-'+('0'+m).slice(-2); }
+  function corSaldo(v){ return v>=0?'n0':'n3'; }
+
+  function irAba(t){
+    document.querySelectorAll('.tela').forEach(s=>s.classList.toggle('ativa', s.id===t));
+    document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('on', b.dataset.t===(t==='ano'?'mes':t)));
+    window.scrollTo(0,0);
+    if(t==='contas' && !K) rodar('obterContas',[''],montarContas);
+    if(t==='mes' && !M) rodar('obterMes',[''],montarMes);
+    if(t==='ajustes' && !ajustesOk) rodar('obterAjustes',[],montarAjustes);
+  }
+
+  /* ---------------- Entrada com PIN ---------------- */
+  let loginPessoa='', criarCod='';
+  function mostrarLogin(){
+    $('login').classList.add('on');
+    $('lEscolha').style.display='block'; $('lPin').style.display='none'; $('lCriar').style.display='none';
+    chamar('status',[]).then(d=>{
+      const box=$('lPessoas'); box.innerHTML='';
+      d.pessoas.forEach(p=>{ const b=el('button','bt',p.nome); b.onclick=()=>escolherPessoa(p.nome); box.appendChild(b); });
+      const ult=ler('quem'); if(ult && d.pessoas.some(p=>p.nome===ult)) escolherPessoa(ult);
+    }).catch(falhou);
+  }
+  function escolherPessoa(p){
+    loginPessoa=p;
+    $('lEscolha').style.display='none'; $('lPin').style.display='block';
+    $('lOla').textContent='Olá, '+p+'! Digite o seu PIN.';
+    $('inPin').value=''; setTimeout(()=>$('inPin').focus(),100);
+  }
+  function voltarEscolha(){ $('lEscolha').style.display='block'; $('lPin').style.display='none'; }
+  function guardarSessao(d){ TOKEN=d.token; QUEM=d.pessoa; guardar('token',TOKEN); guardar('quem',QUEM); }
+  function entrar(){
+    const pin=$('inPin').value.trim();
+    if(!/^\d{6}$/.test(pin)){ toast('O PIN tem 6 números.', true); return; }
+    cobrir('Entrando…');
+    chamar('login',[loginPessoa,pin]).then(d=>{ descobrir(); guardarSessao(d); $('login').classList.remove('on'); iniciarApp(); })
+      .catch(e=>{ descobrir(); $('inPin').value=''; falhou(e); });
+  }
+  function pedirLink(){
+    cobrir('Enviando…');
+    chamar('pedirLink',[loginPessoa]).then(d=>{ descobrir(); toast('📧 Link enviado para '+d.enviadoPara+'. Abra o e-mail no celular.'); }).catch(e=>{ descobrir(); falhou(e); });
+  }
+  function mostrarCriarPin(p,cod){
+    loginPessoa=p; criarCod=cod;
+    $('login').classList.add('on');
+    $('lEscolha').style.display='none'; $('lPin').style.display='none'; $('lCriar').style.display='block';
+    $('lCriarTxt').textContent='Olá, '+p+'! Crie o seu PIN de 6 números. Ele será pedido para entrar no app.';
+  }
+  function criarPinNovo(){
+    const a=$('inPin1').value.trim(), b=$('inPin2').value.trim();
+    if(!/^\d{6}$/.test(a)){ toast('O PIN deve ter 6 números.', true); return; }
+    if(a!==b){ toast('Os dois PINs não são iguais.', true); return; }
+    cobrir('Criando…');
+    chamar('criarPin',[loginPessoa,criarCod,a]).then(d=>{
+      descobrir(); guardarSessao(d); history.replaceState(null,'',location.pathname);
+      $('login').classList.remove('on'); toast('✅ PIN criado. Bem-vindo(a), '+d.pessoa+'!'); iniciarApp();
+    }).catch(e=>{ descobrir(); falhou(e); });
+  }
+  function sairLocal(){ TOKEN=''; guardar('token',''); }
+  function sair(){ const t=TOKEN; chamar('sair',[]).catch(()=>{}); sairLocal(); C=K=M=A=null; ajustesOk=false; irAba('cartao'); mostrarLogin(); }
+  function montarConvites(){
+    const box=$('jConvites'); box.innerHTML='';
+    PESSOAS.filter(p=>p!==QUEM).forEach(p=>{
+      const b=el('button','bt','📧 Enviar link de acesso para '+p);
+      b.onclick=()=>{
+        if(!b.dataset.ok){ b.dataset.ok='1'; b.textContent='Toque de novo para enviar o e-mail para '+p; setTimeout(()=>{ delete b.dataset.ok; b.textContent='📧 Enviar link de acesso para '+p; },5000); return; }
+        rodar('convidar',[p],d=>{ toast('📧 Convite enviado para '+d.enviadoPara+'.'); },'Enviando…');
+      };
+      box.appendChild(b);
+    });
+  }
+  function trocarPin(){
+    const a=$('tpAtual').value.trim(), n=$('tpNovo').value.trim(), n2=$('tpNovo2').value.trim();
+    if(!/^\d{6}$/.test(n)){ toast('O novo PIN deve ter 6 números.', true); return; }
+    if(n!==n2){ toast('Os dois PINs novos não são iguais.', true); return; }
+    fechar('mTrocarPin');
+    rodar('trocarPin',[a,n],()=>{ ['tpAtual','tpNovo','tpNovo2'].forEach(i=>$(i).value=''); toast('✅ PIN trocado.'); },'Salvando…');
+  }
+
+  /* ---------------- Cartão ---------------- */
+  function montarCartao(d){
+    C=d;
+    $('cNome').textContent=d.cartao;
+    $('cCiclo').textContent='Compras de '+d.inicio+' a '+d.fecha+' · vence em '+d.vence;
+    $('cValor').textContent=brl(d.valor);
+    $('cDe').textContent='de '+brl(d.teto)+(d.tetoPlano?' (plano do ciclo)':'')+(d.meta?' · meta '+brl(d.meta):'');
+    const s=$('cSelo'); s.textContent=Math.round(d.pct)+'%'; s.className='selo bg'+d.nivel;
+    $('cPct').textContent=String(d.pct).replace('.',',')+'%'; $('cPct').className='pct n'+d.nivel;
+    $('cNivel').textContent=d.nomeNivel; $('cNivel').className='nomeNivel n'+d.nivel;
+    const b=$('cBarra'); b.className='enchido bg'+d.nivel; b.style.width=Math.min(100,d.pct)+'%';
+    const tr=$('cTrilho'); tr.querySelectorAll('.linha-m').forEach(x=>x.remove());
+    const mk=$('cMarcas'); mk.innerHTML='';
+    d.faixas.forEach(f=>{ const l=el('div','linha-m'); l.style.left=f+'%'; tr.appendChild(l); const t=el('span',null,f+'%'); t.style.left=f+'%'; mk.appendChild(t); });
+    if(d.meta){ const p=Math.min(99,d.meta*100/d.teto); const l=el('div','linha-m meta'); l.style.left=p+'%'; tr.appendChild(l);
+      if(Math.min.apply(null,d.faixas.map(f=>Math.abs(f-p)))>6){ const t=el('span','meta','meta'); t.style.left=p+'%'; mk.appendChild(t); } }
+
+    $('cSobra').textContent = d.sobra>=0 ? brl(d.sobra) : 'Passou '+brl(-d.sobra);
+    $('cSobra').className='v '+(d.sobra>=0?'n'+Math.min(d.nivel,3):'n4');
+    if(d.semana){
+      const dif=d.semana.acum-d.valor;
+      $('cMetaR').textContent='Previsto até '+d.semana.ate;
+      $('cMeta').textContent = dif>=0 ? 'Folga '+brl(dif) : 'Acima '+brl(-dif); $('cMeta').className='v '+(dif>=0?'n0':'n3');
+    } else if(d.ateMeta==null){ $('cMetaR').textContent='Até a meta'; $('cMeta').textContent='—'; $('cMeta').className='v'; }
+    else { $('cMetaR').textContent='Até a meta'; $('cMeta').textContent = d.ateMeta>=0 ? brl(d.ateMeta) : 'Passou '+brl(-d.ateMeta); $('cMeta').className='v '+(d.ateMeta>=0?'n0':'n3'); }
+    $('cDias').textContent=d.restantes+(d.restantes===1?' dia':' dias');
+    if(d.semana){ $('cSemanaR').textContent='Teto desta semana'; $('cSemana').textContent=brl(d.semana.teto); }
+    else { $('cSemanaR').textContent='Por semana'+(d.meta?' (meta)':''); $('cSemana').textContent=d.metaPorSemana>0?brl(d.metaPorSemana):(d.porSemana>0?brl(d.porSemana):'—'); }
+    montarPlanoCard(d);
+
+    const p=$('cProj');
+    if(d.projecao!=null){
+      p.style.display='block'; p.innerHTML='';
+      p.appendChild(el('div','nota','No ritmo atual, a fatura deve fechar em'));
+      const v=el('div','n'+d.nivelProjecao, brl(d.projecao)); v.style.fontSize='26px'; v.style.fontWeight='800'; p.appendChild(v);
+      p.appendChild(el('div','nota', d.projecao>d.teto ? 'Acima do teto em '+brl(d.projecao-d.teto)+'. Vale segurar os gastos.' : 'Dentro do teto, com folga de '+brl(d.teto-d.projecao)+'.'));
+    } else p.style.display='none';
+
+    $('cAtual').textContent = d.atualizado ? 'Última atualização: '+d.atualizado : 'Ainda sem valor nesta fatura. Toque em Atualizar.';
+    const vv=$('cVelho'); vv.innerHTML='';
+    if(d.diasSemAtualizar!=null && d.diasSemAtualizar>=7) vv.appendChild(el('div','aviso-velho','⏰ Faz '+d.diasSemAtualizar+' dias que o valor não é atualizado.'));
+
+    const h=$('cHist'); h.innerHTML='';
+    if(!d.historico.length) h.appendChild(el('span','nota','As faturas fechadas vão aparecer aqui.'));
+    d.historico.forEach(x=>{
+      const r=el('div','hist'); r.appendChild(el('div','nm',x.rotulo));
+      const bar=el('div','bar'), f=el('div','bg'+x.nivel); f.style.width=Math.min(100,x.pct)+'%'; bar.appendChild(f); r.appendChild(bar);
+      r.appendChild(el('div','vl n'+x.nivel, brl(x.valor))); h.appendChild(r);
+    });
+  }
+  function montarPlanoCard(d){
+    const P=$('cPlano'); P.innerHTML='';
+    const t=el('div',null,'📅 Plano semanal'+(d.plano && !d.plano.salvo?' (sugerido)':'')); t.style.fontWeight='800'; P.appendChild(t);
+    if(d.plano && d.semana){
+      const s=d.semana;
+      P.appendChild(el('div','nota','Semana '+s.n+' de '+d.plano.semanas.length+' ('+s.de+' a '+s.ate+'): essencial '+brl(s.ess)+' + flexível '+brl(s.flex)));
+      const dif=s.acum-d.valor;
+      const l=el('div',dif>=0?'n0':'n3',(dif>=0?'Dentro do plano: folga de ':'Acima do plano em ')+brl(Math.abs(dif))+' (previsto até '+s.ate+': '+brl(s.acum)+')');
+      l.style.fontWeight='800'; l.style.marginTop='6px'; P.appendChild(l);
+    } else if(!d.plano) P.appendChild(el('div','nota','Este ciclo ainda não tem plano semanal.'));
+    const b=el('button','bt sec', d.plano?'VER / AJUSTAR PLANO':'CRIAR PLANO SEMANAL'); b.style.margin='10px 0 0'; b.onclick=abrirPlano; P.appendChild(b);
+  }
+  function abrirPlano(){
+    if(!C) return;
+    const vals=C.plano?C.plano.semanas:null;
+    $('plInfo').textContent='Compras de '+C.inicio+' a '+C.fecha+'. '+(C.plano&&!C.plano.salvo?'Valores sugeridos a partir do ciclo anterior. ':'')+'O total vira o teto da fatura deste ciclo.';
+    const L=$('plLinhas'); L.innerHTML='';
+    const h=el('div','pl'); ['Semana','Essencial','Flexível'].forEach(x=>h.appendChild(el('div','nota',x))); L.appendChild(h);
+    C.semanasCiclo.forEach((s,i)=>{
+      const r=el('div','pl'); const a=el('div','s','Semana '+s.n); a.appendChild(el('small',null,s.de+' a '+s.ate)); r.appendChild(a);
+      ['ess','flex'].forEach(k=>{ const inp=el('input','campo'); inp.inputMode='decimal'; inp.value=vals?fmtCampo(vals[i][k]):''; inp.dataset.i=i; inp.dataset.k=k; inp.oninput=somarPlano; r.appendChild(inp); });
+      L.appendChild(r);
+    });
+    somarPlano(); abrir('mPlano');
+  }
+  function somarPlano(){ let t=0; document.querySelectorAll('#plLinhas input').forEach(i=>{ const v=num(i.value); if(!isNaN(v)) t+=v; }); $('plTotal').textContent=brl(t); }
+  function salvarPlano(){
+    const sem=C.semanasCiclo.map(()=>({ess:0,flex:0})); let ok=true;
+    document.querySelectorAll('#plLinhas input').forEach(i=>{ const v=i.value.trim()===''?0:num(i.value); if(isNaN(v)||v<0) ok=false; else sem[Number(i.dataset.i)][i.dataset.k]=v; });
+    if(!ok){ toast('Há valores inválidos no plano.', true); return; }
+    fechar('mPlano');
+    rodar('salvarPlano',[sem],d=>{ montarCartao(d); toast('✅ Plano salvo. Teto do ciclo: '+brl(d.teto)+'.'); },'Salvando…');
+  }
+  function abrirAtualizar(){
+    if(!C) return;
+    $('inFatura').value = C.valor ? fmtCampo(C.valor) : '';
+    abrir('mFatura'); setTimeout(()=>{ $('inFatura').focus(); $('inFatura').select(); },150);
+  }
+  function salvarFatura(){
+    const v=num($('inFatura').value);
+    if(isNaN(v)||v<0){ toast('Digite um valor válido, ex.: 5.430,25', true); return; }
+    fechar('mFatura');
+    rodar('atualizarFatura',[v,QUEM],d=>{
+      montarCartao(d); K=null;
+      toast(d.alerta ? '✅ Salvo. Alerta "'+['','Atenção','Cuidado','Perto do limite','Estourou o teto'][d.alerta.nivel]+'" enviado por e-mail.' : '✅ Valor da fatura atualizado.');
+    },'Salvando…');
+  }
+
+  /* ---------------- Contas ---------------- */
+  function mudarContas(n){ rodar('obterContas',[somaMes(K.ym,n)],montarContas); }
+  function montarContas(d){
+    K=d;
+    $('kMes').textContent=d.mes;
+    $('kQtd').textContent=d.qtdPagas+' de '+d.qtd+' pagas';
+    $('kTot').textContent=brl(d.totalPago)+' de '+brl(d.totalPrevisto);
+    const falta=d.contas.filter(c=>!c.pago).reduce((s,c)=>s+c.valor,0);
+    $('kFalta').textContent=brl(falta); $('kFalta').className=falta>0.005?'n3':'n0';
+    $('kBarra').style.width=(d.qtd? d.qtdPagas*100/d.qtd : 0)+'%';
+    const L=$('kLista'); L.innerHTML='';
+    if(!d.contas.length) L.appendChild(el('p','nota','Nenhuma conta para este mês.'));
+    d.contas.forEach(c=>{
+      const row=el('div','conta'+(c.pago?' pago':(c.situacao?' '+c.situacao:'')));
+      const info=el('div','info'); info.onclick=()=>abrirConta(c);
+      const nm=el('div','nome',c.nome);
+      if(/quita/i.test(c.tipo)) nm.appendChild(el('span','tag q','Quitação'));
+      if(/cart/i.test(c.tipo)) nm.appendChild(el('span','tag c','Cartão'));
+      if(c.ultima) nm.appendChild(el('span','tag u','Última!'));
+      info.appendChild(nm);
+      const partes=[];
+      if(c.parcela) partes.push('Parcela '+c.parcela);
+      if(c.pago) partes.push('Paga em '+c.pago.em+(c.pago.quem?' por '+c.pago.quem:''));
+      else if(c.dia) partes.push('Vence dia '+c.dia);
+      const det=el('div','det',partes.join(' · '));
+      if(!c.pago && c.situacao) det.appendChild(el('b', c.situacao==='vencida'?'n3':'n2', (partes.length?' · ':'')+(c.situacao==='vencida'?'ATRASADA':'vence logo')));
+      info.appendChild(det); row.appendChild(info);
+      row.appendChild(el('div','val', brl(c.pago?c.pago.valor:c.valor)));
+      if(c.pago){
+        const b=el('button','bt-desf','✓ Paga\ndesfazer');
+        b.onclick=()=>rodar('desfazerPagamento',[K.ym,c.pago.id],x=>{ montarContas(x); M=null; },'Desfazendo…');
+        row.appendChild(b);
+      } else { const b=el('button','bt-pagar','PAGAR'); b.onclick=()=>abrirPagar(c); row.appendChild(b); }
+      L.appendChild(row);
+    });
+  }
+  function abrirPagar(c){
+    pagando=c;
+    $('pNome').textContent=c.nome+(c.parcela?' ('+c.parcela+')':'');
+    $('inPagValor').value=fmtCampo(c.valor);
+    $('inPagData').value = (K.ym===K.hojeYm) ? K.hoje : K.ym+'-'+('0'+(c.dia||1)).slice(-2);
+    abrir('mPagar');
+  }
+  function confirmarPagamento(){
+    const v=num($('inPagValor').value);
+    if(isNaN(v)||v<0){ toast('Digite um valor válido.', true); return; }
+    fechar('mPagar');
+    rodar('pagarConta',[K.ym,pagando.nome,v,$('inPagData').value,QUEM],d=>{ montarContas(d); M=null; toast('✅ '+pagando.nome+' marcada como paga.'); },'Salvando…');
+  }
+
+  /* ---------------- Incluir / editar despesa ---------------- */
+  const NOMES_MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  let ctModo='fixa', ctTipo='Fixa', ctOriginal='';
+  function nomeMes(ym){ return NOMES_MES[Number(ym.slice(5,7))-1]+' de '+ym.slice(0,4); }
+  function escolher(grupo,val){
+    document.querySelectorAll('#'+grupo+' .chip').forEach(b=>b.classList.toggle('sel', b.dataset.v===val));
+    if(grupo==='ctModo'){ ctModo=val; $('ctParcBox').style.display = val==='parcelada'?'grid':'none'; } else ctTipo=val;
+    dicaConta();
+  }
+  function dicaConta(){
+    let t='';
+    if(ctModo==='parcelada'){
+      const k=parseInt($('ctK').value,10), n=parseInt($('ctT').value,10);
+      t = (k>=1 && n>=k) ? 'Parcela '+k+' de '+n+' em '+nomeMes(K.ym)+'. A última será em '+nomeMes(somaMes(K.ym,n-k))+'.' : 'Informe a parcela deste mês e o total (ex.: 10 de 12).';
+    } else if(ctModo==='avulsa') t='Aparece só em '+nomeMes(K.ym)+'.';
+    else t='Aparece todo mês a partir de '+nomeMes(K.ym)+'.';
+    $('ctDica').textContent=t;
+  }
+  function lerParcelaDoNome(){
+    const m=/\s+(\d{1,3})\s*\/\s*(\d{1,3})\s*$/.exec($('ctNome').value);
+    if(m && Number(m[1])>=1 && Number(m[1])<=Number(m[2])){ $('ctK').value=m[1]; $('ctT').value=m[2]; escolher('ctModo','parcelada'); }
+  }
+  function abrirConta(c){
+    if(!K) return;
+    ctOriginal = c ? c.nome : '';
+    $('ctTitulo').textContent = c ? 'Editar despesa' : 'Nova despesa em '+nomeMes(K.ym);
+    $('ctNome').value = c ? c.nome : '';
+    $('ctValor').value = c ? fmtCampo(c.valorPadrao!=null?c.valorPadrao:c.valor) : '';
+    $('ctDia').value = c && c.dia ? c.dia : '';
+    $('ctK').value = c && c.total>1 ? c.k : '';
+    $('ctT').value = c && c.total>1 ? c.total : '';
+    escolher('ctTipo', !c ? 'Fixa' : (/quita/i.test(c.tipo)?'Quitação':(/cart/i.test(c.tipo)?'Cartão':'Fixa')));
+    escolher('ctModo', !c ? 'fixa' : (c.total===1 ? 'avulsa' : (c.total>1 ? 'parcelada' : 'fixa')));
+    const r=$('ctRemover'); r.style.display = c ? 'block' : 'none'; delete r.dataset.ok; r.textContent='Remover esta despesa';
+    abrir('mConta');
+    if(!c) setTimeout(()=>$('ctNome').focus(),150);
+  }
+  function salvarConta(){
+    let nome=$('ctNome').value.trim().replace(/\s+/g,' ');
+    const m=/\s+(\d{1,3})\s*\/\s*(\d{1,3})\s*$/.exec(nome);
+    if(m && ctModo==='parcelada') nome=nome.slice(0,m.index).trim();
+    const v=num($('ctValor').value);
+    if(!nome){ toast('Informe o nome da despesa.', true); return; }
+    if(isNaN(v)||v<0){ toast('Digite um valor válido.', true); return; }
+    if(ctModo==='parcelada'){ const k=parseInt($('ctK').value,10), n=parseInt($('ctT').value,10); if(!(k>=1 && n>=k)){ toast('Informe a parcela deste mês e o total.', true); return; } }
+    const d={ original:ctOriginal, nome:nome, valor:v, dia:$('ctDia').value, modo:ctModo, parcela:$('ctK').value, total:$('ctT').value, tipo:ctTipo };
+    fechar('mConta');
+    rodar('salvarConta',[d,K.ym],x=>{ montarContas(x); M=null; toast('✅ '+nome+' salva.'); },'Salvando…');
+  }
+  function removerConta(){
+    const r=$('ctRemover');
+    if(!r.dataset.ok){ r.dataset.ok='1'; r.textContent='Toque de novo para remover a partir de '+nomeMes(K.ym); return; }
+    fechar('mConta');
+    rodar('removerConta',[ctOriginal,K.ym],x=>{ montarContas(x); M=null; toast('🗑 Despesa removida a partir de '+nomeMes(K.ym)+'.'); },'Removendo…');
+  }
+
+  /* ---------------- Mês ---------------- */
+  function mudarMes(n){ rodar('obterMes',[somaMes(M.ym,n)],montarMes); }
+  function montarMes(d){
+    M=d;
+    $('mMes').textContent=d.mes;
+    $('mEntrou').textContent=brl(d.entrou);
+    $('mSaiu').textContent=brl(d.saiu);
+    $('mPago').textContent=brl(d.pago)+' de '+brl(d.saiu);
+    $('mRotSaldo').textContent = d.sobra>=0 ? (d.ym===d.hojeYm?'Vai sobrar':'Sobrou') : (d.ym===d.hojeYm?'Vai faltar':'Faltou');
+    $('mRotSaldo').className='rot '+corSaldo(d.sobra);
+    $('mSaldo').textContent=brl(Math.abs(d.sobra)); $('mSaldo').className='val '+corSaldo(d.sobra);
+    const dif=d.sobra-d.anterior.sobra;
+    $('mAnt').textContent = d.entrou||d.anterior.entrou ? 'Em '+d.anterior.mes+': '+(d.anterior.sobra>=0?'sobrou ':'faltou ')+brl(Math.abs(d.anterior.sobra))+' ('+(dif>=0?'+':'−')+brl(Math.abs(dif))+')' : '';
+    if(!d.entrou) $('mAnt').textContent='Lance as entradas do mês para o saldo ficar real.';
+
+    // Botões de fonte
+    const F=$('mFontes'); F.innerHTML='';
+    d.fontes.concat(d.extras).forEach(f=>{
+      const b=el('button','fonte'); b.appendChild(el('span','e', /renda/i.test(f)?'💼':'💰'));
+      const t=el('span',null,f); if(d.ultimoValor[f]!=null) t.appendChild(el('small',null,'Última vez: '+brl(d.ultimoValor[f])));
+      b.appendChild(t); b.onclick=()=>abrirEntrada(f); F.appendChild(b);
+    });
+    const o=el('button','fonte'); o.style.borderStyle='dashed'; o.appendChild(el('span','e','➕'));
+    const ot=el('span',null,'Outra entrada'); ot.appendChild(el('small',null,'13º, restituição, venda…')); o.appendChild(ot);
+    o.onclick=()=>abrirEntrada(null); F.appendChild(o);
+
+    const E=$('mEntradas'); E.innerHTML='';
+    if(!d.entradas.length) E.appendChild(el('span','nota','Nenhuma entrada lançada neste mês.'));
+    d.entradas.forEach(e=>{
+      const r=el('div','ent'); const i=el('div','i'); i.appendChild(el('div',null,e.fonte));
+      if(e.quem) i.appendChild(el('div','nota','lançado por '+e.quem)); r.appendChild(i);
+      r.appendChild(el('b','n0',brl(e.valor)));
+      const x=el('button','x','✕'); x.setAttribute('aria-label','Apagar entrada '+e.fonte);
+      x.onclick=()=>{ if(x.dataset.ok){ rodar('apagarEntrada',[d.ym,e.id],montarMes,'Apagando…'); } else { x.dataset.ok='1'; x.textContent='Apagar?'; x.style.minWidth='84px'; setTimeout(()=>{ delete x.dataset.ok; x.textContent='✕'; x.style.minWidth=''; },4000); } };
+      r.appendChild(x); E.appendChild(r);
+    });
+
+    // Divisão Nillo x Dani
+    const V=$('mDivisao'); V.innerHTML='';
+    const nomes=Object.keys(d.porPessoa);
+    if(d.entrou>0 && nomes.length){
+      V.style.display='block';
+      V.appendChild(el('div',null,'Divisão da renda')).style.fontWeight='800';
+      const bar=el('div','divisao'); const cores=['#1f3b57','#c2185b','#9e9e9e'];
+      nomes.forEach((n,i)=>{ const s=el('div'); s.style.width=(d.porPessoa[n]*100/d.entrou)+'%'; s.style.background=cores[i%3]; bar.appendChild(s); });
+      V.appendChild(bar);
+      V.appendChild(el('div','nota', nomes.map(n=>n+' '+Math.round(d.porPessoa[n]*100/d.entrou)+'% ('+brl(d.porPessoa[n])+')').join(' · ')));
+    } else V.style.display='none';
+
+    // Comparação
+    const P=$('mCmp'); P.innerHTML='';
+    if(!d.comparacao.length){ P.appendChild(el('span','nota','Sem contas para comparar.')); }
+    else {
+      const g=el('div','cmp');
+      g.appendChild(el('div','h','Conta')); g.appendChild(el('div','h','Mês anterior')).style.textAlign='right'; g.appendChild(el('div','h','Diferença')).style.textAlign='right';
+      d.comparacao.forEach(c=>{
+        g.appendChild(el('div',null,c.nome));
+        g.appendChild(el('div','a', c.anterior==null?'—':brl(c.anterior)));
+        let txt, cls='d';
+        if(c.anterior==null){ txt='nova'; cls+=' n2'; }
+        else if(c.atual==null){ txt='saiu'; cls+=' n0'; }
+        else { const df=c.atual-c.anterior; txt=Math.abs(df)<0.01?'=':(df>0?'+':'−')+brl(Math.abs(df)); cls+= Math.abs(df)<0.01?'':(df>0?' n3':' n0'); }
+        g.appendChild(el('div',cls,txt));
+      });
+      P.appendChild(g);
+    }
+  }
+  function abrirEntrada(f){
+    entFonte=f;
+    $('eTitulo').textContent = f ? f : 'Outra entrada';
+    $('eNomeBox').style.display = f ? 'none' : 'block';
+    $('inEntNome').value='';
+    const u = f && M.ultimoValor[f]!=null ? M.ultimoValor[f] : null;
+    $('inEntValor').value = u!=null ? fmtCampo(u) : '';
+    $('eDica').textContent = u!=null ? 'Veio preenchido com o último valor. Ajuste se mudou.' : '';
+    abrir('mEntrada');
+    setTimeout(()=>{ (f?$('inEntValor'):$('inEntNome')).focus(); },150);
+  }
+  function confirmarEntrada(){
+    const fonte = entFonte || $('inEntNome').value.trim();
+    const v=num($('inEntValor').value);
+    if(!fonte){ toast('Diga de onde veio a entrada.', true); return; }
+    if(isNaN(v)||v<=0){ toast('Digite um valor válido.', true); return; }
+    fechar('mEntrada');
+    rodar('registrarEntrada',[M.ym,fonte,v,QUEM],d=>{ montarMes(d); toast('✅ Entrada de '+brl(v)+' salva.'); },'Salvando…');
+  }
+
+  /* ---------------- Ano ---------------- */
+  function abrirAno(ano){ rodar('obterAno',[ano||Number((M?M.ym:'').slice(0,4))||0],x=>{ montarAno(x); irAba('ano'); }); }
+  function mudarAno(n){ abrirAno(A.ano+n); }
+  function montarAno(d){
+    A=d;
+    $('aTitulo').textContent='Ano de '+d.ano;
+    $('aProx').disabled = d.ano>=d.anoAtual;
+    $('aEntrou').textContent=brl(d.entrou); $('aSaiu').textContent=brl(d.saiu);
+    $('aRot').textContent=d.sobra>=0?'Sobra':'Falta'; $('aRot').className='rot '+corSaldo(d.sobra);
+    $('aSaldo').textContent=brl(Math.abs(d.sobra)); $('aSaldo').className='val '+corSaldo(d.sobra);
+    const L=$('aMeses'); L.innerHTML='';
+    if(!d.meses.length) L.appendChild(el('p','nota','Nenhum mês neste ano.'));
+    d.meses.forEach(m=>{
+      const b=el('button','mes-linha'); b.appendChild(el('div','nm', m.nome+(m.ym===d.ymAtual?' (atual)':'')));
+      const v=el('div','vals');
+      v.appendChild(el('div','n0', m.temEntrada?'+ '+brl(m.entrou):'sem entradas'));
+      v.appendChild(el('div','n3','− '+brl(m.saiu)));
+      if(m.temEntrada) v.appendChild(el('div',corSaldo(m.sobra),(m.sobra>=0?'Sobrou ':'Faltou ')+brl(Math.abs(m.sobra))));
+      b.appendChild(v); b.onclick=()=>rodar('obterMes',[m.ym],x=>{ montarMes(x); irAba('mes'); });
+      L.appendChild(b);
+    });
+  }
+
+  /* ---------------- Ajustes ---------------- */
+  function montarAjustes(a){
+    ajustesOk=true;
+    $('jCartao').value=a.cartao; $('jTeto').value=fmtCampo(a.teto); $('jMeta').value=a.meta?fmtCampo(a.meta):'';
+    $('jFech').value=a.fechamento; $('jVenc').value=a.vencimento;
+    $('jF1').value=a.faixas[0]; $('jF2').value=a.faixas[1]; $('jF3').value=a.faixas[2];
+    $('jEmails').value=a.emails.join(', '); $('jLink').href=a.url; $('jQuem').textContent=QUEM||'—';
+  }
+  function salvarAjustes(){
+    const a={ cartao:$('jCartao').value, teto:num($('jTeto').value), meta:num($('jMeta').value)||0, fechamento:$('jFech').value, vencimento:$('jVenc').value,
+      faixas:[$('jF1').value,$('jF2').value,$('jF3').value], emails:$('jEmails').value };
+    rodar('salvarAjustes',[a],x=>{ montarAjustes(x); toast('✅ Ajustes salvos.'); rodar('obterCartao',[],montarCartao); },'Salvando…');
+  }
+
+  /* ---------------- Início ---------------- */
+  function iniciarApp(){
+    rodar('obterInicio',[],d=>{
+      PESSOAS=d.pessoas; QUEM=d.voce||QUEM; guardar('quem',QUEM);
+      $('jQuem').textContent=QUEM; montarConvites(); montarCartao(d.cartao);
+    });
+  }
+  (function(){
+    if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+    const q=new URLSearchParams(location.search);
+    if(q.get('convite') && q.get('p')){ mostrarCriarPin(q.get('p'), q.get('convite')); return; }
+    TOKEN=ler('token');
+    if(TOKEN) iniciarApp(); else mostrarLogin();
+  })();
+</script>
+</body>
+</html>
