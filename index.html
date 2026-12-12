@@ -431,7 +431,7 @@
   let C=null, K=null, M=null, A=null, PESSOAS=[], QUEM='', pagando=null, entFonte=null, tToast=null, ajustesOk=false;
 
   function brl(v){ return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
-  function num(s){ s=String(s||'').trim().replace(/[R$\s]/g,''); if(s.indexOf(',')>=0) s=s.replace(/\./g,'').replace(',','.'); const n=parseFloat(s); return isNaN(n)?NaN:n; }
+  function num(s){ s=String(s||'').trim().replace(/[R$\s]/g,''); if(s.indexOf(',')>=0 || /^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,'').replace(',','.'); const n=parseFloat(s); return isNaN(n)?NaN:n; }
   function fmtCampo(v){ return Number(v||0).toFixed(2).replace('.',','); }
   function el(t,c,x){ const e=document.createElement(t); if(c) e.className=c; if(x!=null) e.textContent=x; return e; }
   function $(id){ return document.getElementById(id); }
