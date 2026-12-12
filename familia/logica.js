@@ -1039,3 +1039,141 @@ function executarLocal(acao, args) {
   if (!SO_LEITURA_[acao]) MC.salvar();
   return JSON.parse(JSON.stringify(r)); // mesma forma que chegaria do servidor
 }
+
+/* ===== Cópia automática no Google Drive de cada pessoa =====
+   Usa a "pasta do app" do Drive (appDataFolder): só este app enxerga o arquivo, e ele fica na conta da própria pessoa.
+   O acesso (token) fica apenas neste celular; ninguém mais recebe os dados. */
+var DRIVE = (function () {
+  var CLIENT_ID = '631434912233-nl16hbvnlnvgf10pt6l2oh80k208j34o.apps.googleusercontent.com';
+  var ESCOPO = 'https://www.googleapis.com/auth/drive.appdata';
+  var ARQ = 'minhas-contas.json';
+  var tok = null, exp = 0, cliente = null, esperando = null, pendente = false, timer = null, enviando = false;
+
+  function lerL(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function gravL(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+  function ligado() { return lerL('mcf_drive') === '1'; }
+  function tokenOk() { return tok && Date.now() < exp - 60000; }
+
+  function carregarGis() {
+    return new Promise(function (ok, erro) {
+      if (window.google && google.accounts && google.accounts.oauth2) return ok();
+      var s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+      s.onload = function () { ok(); };
+      s.onerror = function () { erro(new Error('Sem conexão com o Google. Verifique a internet.')); };
+      document.head.appendChild(s);
+    });
+  }
+  function obterCliente() {
+    if (!cliente) {
+      cliente = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID, scope: ESCOPO,
+        callback: function (r) {
+          var w = esperando; esperando = null;
+          if (r && r.access_token && google.accounts.oauth2.hasGrantedAllScopes(r, ESCOPO)) {
+            tok = r.access_token; exp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
+            if (w) w.ok(tok);
+          } else if (w) w.erro(new Error('Sem permissão para salvar no Drive. Marque a opção do Drive na tela do Google.'));
+        },
+        error_callback: function (e) {
+          var w = esperando; esperando = null;
+          if (w) w.erro(new Error(e && e.type === 'popup_closed' ? 'A janela do Google foi fechada antes de terminar.' : 'Não foi possível falar com o Google agora.'));
+        }
+      });
+    }
+    return cliente;
+  }
+  /** Precisa ser chamado dentro de um toque da pessoa (o celular bloqueia janelas abertas sem toque). */
+  function pedirToken(primeiraVez) {
+    if (tokenOk()) return Promise.resolve(tok);
+    if (!(window.google && google.accounts && google.accounts.oauth2)) return Promise.reject(new Error('Ainda carregando o Google. Tente de novo em alguns segundos.'));
+    return new Promise(function (ok, erro) {
+      esperando = { ok: ok, erro: erro };
+      obterCliente().requestAccessToken({ prompt: primeiraVez ? 'consent' : '' });
+    });
+  }
+
+  function api(metodo, url, corpo, tipo) {
+    var h = { Authorization: 'Bearer ' + tok };
+    if (tipo) h['Content-Type'] = tipo;
+    return fetch(url, { method: metodo, headers: h, body: corpo }).then(function (r) {
+      if (r.status === 401) { tok = null; throw new Error('O acesso ao Drive expirou. Toque para salvar de novo.'); }
+      if (!r.ok) throw new Error('O Drive não aceitou o pedido (' + r.status + ').');
+      return r;
+    });
+  }
+  function acharArquivo() {
+    var q = encodeURIComponent("name='" + ARQ + "'");
+    return api('GET', 'https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=' + q + '&fields=files(id,modifiedTime)&orderBy=modifiedTime desc')
+      .then(function (r) { return r.json(); })
+      .then(function (j) { return (j.files || [])[0] || null; });
+  }
+  function enviar() {
+    var conteudo = MC.exportar();
+    return acharArquivo().then(function (f) {
+      if (f) return api('PATCH', 'https://www.googleapis.com/upload/drive/v3/files/' + f.id + '?uploadType=media', conteudo, 'application/json');
+      var b = 'mcf' + Date.now();
+      var corpo = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+        JSON.stringify({ name: ARQ, parents: ['appDataFolder'] }) + '\r\n--' + b + '\r\nContent-Type: application/json\r\n\r\n' + conteudo + '\r\n--' + b + '--';
+      return api('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', corpo, 'multipart/related; boundary=' + b);
+    }).then(function () {
+      pendente = false; gravL('mcf_drive_pend', ''); gravL('mcf_drive_ult', new Date().toISOString()); avisar();
+    });
+  }
+  function salvarJa() {
+    if (!ligado() || enviando) return;
+    if (!tokenOk()) { pendente = true; gravL('mcf_drive_pend', '1'); avisar(); return; }
+    enviando = true;
+    enviar().catch(function () { pendente = true; gravL('mcf_drive_pend', '1'); avisar(); })
+      .then(function () { enviando = false; });
+  }
+
+  // Aviso discreto no topo quando há alterações ainda não salvas no Drive
+  function avisar() {
+    var a = document.getElementById('avisoDrive');
+    if (a) a.style.display = ligado() && pendente && !tokenOk() ? 'block' : 'none';
+    if (window.mostrarDrive) window.mostrarDrive();
+  }
+
+  pendente = lerL('mcf_drive_pend') === '1';
+  carregarGis().catch(function () {});
+
+  return {
+    ligado: ligado,
+    ultimo: function () { return lerL('mcf_drive_ult'); },
+    /** Chamado no toque que vai alterar dados: renova o acesso, se preciso, enquanto ainda vale o toque. */
+    antesDeAlterar: function () {
+      if (ligado() && !tokenOk()) pedirToken(false).then(function () { if (pendente) salvarJa(); }).catch(function () {});
+    },
+    /** Chamado depois de cada alteração salva no celular. */
+    alterou: function () {
+      if (!ligado()) return;
+      pendente = true; gravL('mcf_drive_pend', '1');
+      clearTimeout(timer); timer = setTimeout(salvarJa, 2500);
+    },
+    /** Botão "Salvar agora" / aviso do topo. */
+    salvarAgora: function () {
+      return pedirToken(false).then(function () { return enviar(); });
+    },
+    /** Liga a cópia automática e já envia os dados atuais. */
+    conectar: function () {
+      return pedirToken(true).then(function () { gravL('mcf_drive', '1'); return enviar(); });
+    },
+    /** Celular novo: busca a cópia no Drive e restaura. */
+    recuperar: function () {
+      return pedirToken(true).then(function () { return acharArquivo(); }).then(function (f) {
+        if (!f) throw new Error('Não achei cópia do Minhas Contas neste Google Drive. Confira se escolheu a mesma conta Google.');
+        return api('GET', 'https://www.googleapis.com/drive/v3/files/' + f.id + '?alt=media').then(function (r) { return r.text(); });
+      }).then(function (txt) {
+        MC.importar(txt); gravL('mcf_drive', '1'); gravL('mcf_drive_ult', new Date().toISOString());
+        pendente = false; gravL('mcf_drive_pend', '');
+      });
+    },
+    desconectar: function () {
+      try { if (tok) google.accounts.oauth2.revoke(tok, function () {}); } catch (e) {}
+      tok = null; exp = 0; pendente = false;
+      gravL('mcf_drive', ''); gravL('mcf_drive_pend', ''); gravL('mcf_drive_ult', ''); avisar();
+    },
+    avisar: avisar
+  };
+})();

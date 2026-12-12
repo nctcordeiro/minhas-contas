@@ -145,6 +145,8 @@
   .boas .bx{max-width:440px;margin:0 auto;padding:28px 18px 40px}
   .boas .logo{display:block;width:88px;height:88px;margin:0 auto 10px;border-radius:20px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
   .boas h1{text-align:center;margin:0 0 6px}
+  .aviso-drive{position:fixed;left:0;right:0;top:0;z-index:40;background:#fff3e0;color:#7a4100;border-bottom:2px solid #ef6c00;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer;text-align:center}
+  .drive-ok{color:#2e7d32;font-weight:700}
 </style>
 </head>
 <body>
@@ -271,15 +273,28 @@
       <button class="bt" onclick="salvarAjustes()" style="margin-top:14px">SALVAR AJUSTES</button>
     </div>
     <div class="card">
-      <b>Cópia de segurança</b>
-      <p class="nota" style="margin:4px 0 10px">Seus dados ficam <b>só neste celular</b>. Faça uma cópia de vez em quando e guarde no WhatsApp (mande para você mesmo) ou no Google Drive. Se trocar de celular, é com ela que você recupera tudo.</p>
+      <b>☁️ Cópia automática no Google Drive</b>
+      <div id="driveDesl">
+        <p class="nota" style="margin:4px 0 10px">Ligue uma vez e o app passa a guardar sozinho uma cópia no <b>seu</b> Google Drive, a cada alteração. Se trocar de celular, é só entrar com a mesma conta Google e recuperar tudo. Ninguém mais tem acesso.</p>
+        <button class="bt verde" onclick="conectarDrive()">Ligar cópia no meu Google Drive</button>
+      </div>
+      <div id="driveLig" style="display:none">
+        <p style="margin:6px 0 4px" class="drive-ok">✅ Ligada</p>
+        <p class="nota" id="driveUlt" style="margin:0 0 10px"></p>
+        <button class="bt sec" onclick="salvarDriveAgora()">Salvar no Drive agora</button>
+        <button style="display:block;background:none;border:0;color:#c62828;font-weight:700;padding:10px 0 0;font-size:15px" onclick="desconectarDrive(this)">Desligar cópia no Drive</button>
+      </div>
+    </div>
+    <div class="card">
+      <b>Cópia em arquivo (opcional)</b>
+      <p class="nota" style="margin:4px 0 10px">Gera um arquivo com todos os seus dados, para guardar onde quiser. Útil para quem não liga a cópia no Drive.</p>
       <button class="bt verde" onclick="fazerCopia()">💾 Fazer cópia de segurança</button>
       <button class="bt sec" onclick="$('arqCopia').click()">📂 Restaurar uma cópia</button>
       <input type="file" id="arqCopia" accept=".json,application/json,text/plain" style="display:none" onchange="restaurarCopia(this)">
       <p class="nota" id="jUltCopia" style="margin:8px 0 0"></p>
     </div>
     <div class="card nota">
-      Tipo <b>Quitação</b> = dívidas antigas que estão sendo pagas em parcelas. Tipo <b>Cartão</b> = a conta da fatura, que usa o valor digitado na aba Cartão.
+      Tipo <b>Quitação</b> = dívidas antigas que estão sendo pagas em parcelas. Tipo <b>Cartão</b> = a conta da fatura, que usa o valor digitado na aba Cartão. <a href="privacidade.html" style="display:block;margin-top:8px;color:#00695c">Política de privacidade</a>
       <button class="lk" style="display:block;background:none;border:0;color:#c62828;font-weight:700;padding:12px 0 0;font-size:15px" onclick="apagarTudo(this)">Apagar todos os dados deste celular</button>
     </div>
   </section>
@@ -291,6 +306,8 @@
   <button data-t="mes" onclick="irAba('mes')"><span>💰</span>Mês</button>
   <button data-t="ajustes" onclick="irAba('ajustes')"><span>⚙️</span>Ajustes</button>
 </nav>
+
+<div id="avisoDrive" class="aviso-drive" style="display:none" onclick="salvarDriveAgora()">☁️ Há alterações ainda não guardadas no seu Google Drive. Toque aqui para salvar.</div>
 
 <!-- Primeiro uso -->
 <div class="boas" id="boas">
@@ -311,7 +328,11 @@
       </div>
       <p class="nota">O fechamento e o vencimento aparecem na fatura ou no app do banco. Tudo isso pode ser mudado depois em Ajustes.</p>
       <button class="bt verde" onclick="comecar()">COMEÇAR</button>
-      <button class="bt sec" onclick="$('arqCopia').click()">Já tenho uma cópia de segurança</button>
+    </div>
+    <div class="card">
+      <b>Já usava o app em outro celular?</b>
+      <button class="bt sec" style="margin-top:10px" onclick="recuperarDrive()">☁️ Recuperar do meu Google Drive</button>
+      <button class="bt sec" onclick="$('arqCopia').click()">📂 Tenho um arquivo de cópia</button>
     </div>
   </div>
 </div>
@@ -430,7 +451,9 @@
   function abrir(id){ $(id).classList.add('on'); }
   function rodar(fn,args,ok,txt){
     cobrir(txt);
-    setTimeout(()=>{ let x; try{ x=executarLocal(fn,args); }catch(e){ descobrir(); falhou(e); return; } descobrir(); ok(x); },30);
+    const altera=!/^obter/.test(fn);
+    if(altera && fn!=='prepararNovo') DRIVE.antesDeAlterar();
+    setTimeout(()=>{ let x; try{ x=executarLocal(fn,args); }catch(e){ descobrir(); falhou(e); return; } descobrir(); if(altera) DRIVE.alterou(); ok(x); },30);
   }
   function guardar(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
   function ler(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
@@ -775,7 +798,7 @@
     $('jCartao').value=a.cartao; $('jTeto').value=fmtCampo(a.teto); $('jMeta').value=a.meta?fmtCampo(a.meta):'';
     $('jFech').value=a.fechamento; $('jVenc').value=a.vencimento;
     $('jF1').value=a.faixas[0]; $('jF2').value=a.faixas[1]; $('jF3').value=a.faixas[2];
-    $('jPessoas').value=a.pessoas.join(', '); $('jQuem').textContent=QUEM||'—'; mostrarUltCopia();
+    $('jPessoas').value=a.pessoas.join(', '); $('jQuem').textContent=QUEM||'—'; mostrarUltCopia(); mostrarDrive();
   }
   function salvarAjustes(){
     const a={ cartao:$('jCartao').value, teto:num($('jTeto').value), meta:num($('jMeta').value)||0, fechamento:$('jFech').value, vencimento:$('jVenc').value,
@@ -787,6 +810,30 @@
   function comecar(){
     const d={ nome:$('bNome').value.trim(), teto:num($('bTeto').value), cartao:$('bCartao').value.trim(), fechamento:$('bFech').value, vencimento:$('bVenc').value };
     rodar('prepararNovo',[d],()=>{ $('boas').classList.remove('on'); iniciar(); toast('✅ Tudo pronto, '+d.nome+'!'); },'Preparando…');
+  }
+  /* ---------------- Google Drive ---------------- */
+  window.mostrarDrive=function(){
+    const on=DRIVE.ligado(); if(!$('driveLig')) return;
+    $('driveLig').style.display=on?'block':'none'; $('driveDesl').style.display=on?'none':'block';
+    const u=DRIVE.ultimo(); $('driveUlt').textContent=u?'Última cópia no Drive: '+new Date(u).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Ainda não salvou nenhuma cópia.';
+  };
+  function conectarDrive(){
+    cobrir('Conectando ao Google…');
+    DRIVE.conectar().then(()=>{ descobrir(); mostrarDrive(); toast('✅ Pronto! A partir de agora o app guarda tudo sozinho no seu Drive.'); })
+      .catch(e=>{ descobrir(); falhou(e); });
+  }
+  function salvarDriveAgora(){
+    cobrir('Salvando no Drive…');
+    DRIVE.salvarAgora().then(()=>{ descobrir(); DRIVE.avisar(); toast('☁️ Salvo no seu Google Drive.'); }).catch(e=>{ descobrir(); falhou(e); });
+  }
+  function desconectarDrive(b){
+    if(!b.dataset.ok){ b.dataset.ok='1'; b.textContent='Toque de novo para desligar (a cópia que já está no Drive continua lá)'; setTimeout(()=>{ delete b.dataset.ok; b.textContent='Desligar cópia no Drive'; },6000); return; }
+    DRIVE.desconectar(); toast('Cópia no Drive desligada.');
+  }
+  function recuperarDrive(){
+    cobrir('Buscando no seu Drive…');
+    DRIVE.recuperar().then(()=>{ descobrir(); $('boas').classList.remove('on'); C=K=M=A=null; ajustesOk=false; QUEM=''; iniciar(); irAba('cartao'); toast('✅ Dados recuperados do seu Google Drive.'); })
+      .catch(e=>{ descobrir(); falhou(e); });
   }
   function nomeCopia(){ const h=new Date(), p=n=>('0'+n).slice(-2); return 'minhas-contas-copia-'+h.getFullYear()+'-'+p(h.getMonth()+1)+'-'+p(h.getDate())+'.json'; }
   async function fazerCopia(){
@@ -802,12 +849,12 @@
   function restaurarCopia(inp){
     const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
     const r=new FileReader();
-    r.onload=()=>{ try{ MC.importar(String(r.result)); $('boas').classList.remove('on'); C=K=M=A=null; ajustesOk=false; QUEM=''; iniciar(); irAba('cartao'); toast('✅ Cópia restaurada.'); }catch(e){ falhou(e); } };
+    r.onload=()=>{ try{ MC.importar(String(r.result)); DRIVE.alterou(); $('boas').classList.remove('on'); C=K=M=A=null; ajustesOk=false; QUEM=''; iniciar(); irAba('cartao'); toast('✅ Cópia restaurada.'); }catch(e){ falhou(e); } };
     r.readAsText(f);
   }
   function apagarTudo(b){
     if(!b.dataset.ok){ b.dataset.ok='1'; b.textContent='Tem certeza? Toque de novo para apagar tudo (não dá para desfazer)'; setTimeout(()=>{ delete b.dataset.ok; b.textContent='Apagar todos os dados deste celular'; },6000); return; }
-    MC.apagarTudo(); guardar('mcf_quem',''); location.reload();
+    DRIVE.desconectar(); MC.apagarTudo(); guardar('mcf_quem',''); location.reload();
   }
 
   /* ---------------- Início ---------------- */
