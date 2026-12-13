@@ -147,6 +147,15 @@
   .boas h1{text-align:center;margin:0 0 6px}
   .aviso-drive{position:fixed;left:0;right:0;top:0;z-index:40;background:#fff3e0;color:#7a4100;border-bottom:2px solid #ef6c00;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer;text-align:center}
   .drive-ok{color:#2e7d32;font-weight:700}
+  .csel{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;margin:0 0 4px;-webkit-overflow-scrolling:touch}
+  .csel button{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:22px;border:2px solid #00695c;background:#fff;color:#00695c;font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px}
+  .csel button.on{background:#00695c;color:#fff}
+  .csel button .pt{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .csel button.novo{border-style:dashed}
+  .ctot .lin{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee;font-size:15px}
+  .ctot .lin:first-of-type{border-top:0}
+  .ctot .bar{height:8px;background:#eee;border-radius:4px;overflow:hidden;margin:4px 0 0}
+  .ctot .bar div{height:100%}
 </style>
 </head>
 <body>
@@ -154,6 +163,8 @@
 
   <!-- ================= CARTÃO ================= -->
   <section id="cartao" class="tela ativa">
+    <div class="csel" id="cSel"></div>
+    <div class="card ctot" id="cTotal" style="display:none"></div>
     <h1 id="cNome">Minhas Contas Pro</h1>
     <p class="sub" id="cCiclo">Carregando…</p>
     <div class="card medidor">
@@ -253,6 +264,7 @@
       </div>
     </div>
     <div class="card">
+      <p class="nota" style="margin:0 0 8px">Estes ajustes valem para o cartão <b id="jCartaoSel">—</b>. Para outro cartão, escolha-o na aba Cartão.</p>
       <label for="jCartao">Nome do cartão</label>
       <input class="campo" id="jCartao" maxlength="40">
       <div class="linha2">
@@ -271,6 +283,8 @@
       <input class="campo" id="jPessoas" placeholder="Ex.: Maria, José">
       <p class="nota">Quando o ciclo tem plano semanal, o teto da fatura é o total do plano. As cores do cartão mudam ao passar de cada faixa.</p>
       <button class="bt" onclick="salvarAjustes()" style="margin-top:14px">SALVAR AJUSTES</button>
+      <button class="bt sec" onclick="abrirNovoCartao()">➕ Adicionar outro cartão</button>
+      <button id="btRemCartao" style="display:none;background:none;border:0;color:#c62828;font-weight:700;padding:10px 0 0;font-size:15px" onclick="removerCartao(this)">Remover este cartão</button>
     </div>
     <div class="card">
       <b>☁️ Cópia automática no Google Drive</b>
@@ -334,6 +348,24 @@
       <button class="bt sec" style="margin-top:10px" onclick="recuperarDrive()">☁️ Recuperar do meu Google Drive</button>
       <button class="bt sec" onclick="$('arqCopia').click()">📂 Tenho um arquivo de cópia</button>
     </div>
+  </div>
+</div>
+
+<!-- Novo cartão -->
+<div class="modal" id="mNovoCartao">
+  <div class="folha">
+    <h3>Novo cartão de crédito</h3>
+    <label for="ncNome">Nome do cartão</label>
+    <input class="campo" id="ncNome" maxlength="40" placeholder="Ex.: Cartão Inter">
+    <label for="ncTeto">Teto deste cartão por mês (R$)</label>
+    <input class="campo" id="ncTeto" inputmode="decimal" placeholder="Ex.: 800,00">
+    <div class="linha2">
+      <div><label for="ncFech">Dia que fecha</label><input class="campo" id="ncFech" inputmode="numeric"></div>
+      <div><label for="ncVenc">Dia que vence</label><input class="campo" id="ncVenc" inputmode="numeric"></div>
+    </div>
+    <p class="nota">A fatura deste cartão entra sozinha na aba Contas, no mês do vencimento.</p>
+    <button class="bt verde" onclick="salvarNovoCartao()">SALVAR CARTÃO</button>
+    <button class="bt sec" onclick="fechar('mNovoCartao')">Cancelar</button>
   </div>
 </div>
 
@@ -451,7 +483,7 @@
   function abrir(id){ $(id).classList.add('on'); }
   function rodar(fn,args,ok,txt){
     cobrir(txt);
-    const altera=!/^obter/.test(fn);
+    const altera=!/^(obter|listar)/.test(fn);
     if(altera && fn!=='prepararNovo') DRIVE.antesDeAlterar();
     setTimeout(()=>{ let x; try{ x=executarLocal(fn,args); }catch(e){ descobrir(); falhou(e); return; } descobrir(); if(altera) DRIVE.alterou(); ok(x); },30);
   }
@@ -479,8 +511,50 @@
   }
 
   /* ---------------- Cartão ---------------- */
+  /* ---------------- Vários cartões ---------------- */
+  var CARTAO_ATUAL=ler('mcf_cartao')||'';
+  function montarSeletor(){
+    let L; try{ L=executarLocal('listarCartoes',[]); }catch(e){ return; }
+    if(!L.cartoes.some(k=>k.id===CARTAO_ATUAL)){ CARTAO_ATUAL=L.cartoes[0].id; guardar('mcf_cartao',CARTAO_ATUAL); }
+    const box=$('cSel'); box.innerHTML='';
+    L.cartoes.forEach(k=>{
+      const b=el('button',k.id===CARTAO_ATUAL?'on':''); const p=el('span','pt bg'+k.nivel); b.appendChild(p); b.appendChild(document.createTextNode(k.nome));
+      b.onclick=()=>trocarCartao(k.id); box.appendChild(b);
+    });
+    const n=el('button','novo','➕ Cartão'); n.onclick=abrirNovoCartao; box.appendChild(n);
+    const t=$('cTotal');
+    if(L.cartoes.length<2){ t.style.display='none'; }
+    else{
+      t.style.display='block'; t.innerHTML='';
+      const h=el('div'); h.style.cssText='display:flex;justify-content:space-between;align-items:baseline;gap:8px';
+      h.appendChild(el('b',null,'Todos os cartões')); h.appendChild(el('span','n'+L.total.nivel,brl(L.total.valor)+' de '+brl(L.total.teto)));
+      t.appendChild(h);
+      const bar=el('div','bar'), f=el('div','bg'+L.total.nivel); f.style.width=Math.min(100,L.total.pct)+'%'; bar.appendChild(f); t.appendChild(bar);
+      t.appendChild(el('p','nota',String(L.total.pct).replace('.',',')+'% do teto somado · '+L.total.nomeNivel));
+      L.cartoes.forEach(k=>{
+        const l=el('div','lin'); l.appendChild(el('span',null,k.nome+' · fecha '+k.fecha)); l.appendChild(el('b','n'+k.nivel,brl(k.valor)+' ('+Math.round(k.pct)+'%)')); t.appendChild(l);
+      });
+    }
+    $('btRemCartao').style.display=L.cartoes.length>1?'block':'none';
+    const atual=L.cartoes.filter(k=>k.id===CARTAO_ATUAL)[0]; if(atual) $('jCartaoSel').textContent=atual.nome;
+  }
+  function trocarCartao(id){
+    CARTAO_ATUAL=id; guardar('mcf_cartao',id); ajustesOk=false;
+    rodar('obterCartao',[],montarCartao);
+  }
+  function abrirNovoCartao(){ ['ncNome','ncTeto','ncFech','ncVenc'].forEach(i=>$(i).value=''); abrir('mNovoCartao'); setTimeout(()=>$('ncNome').focus(),100); }
+  function salvarNovoCartao(){
+    const d={ nome:$('ncNome').value.trim(), teto:num($('ncTeto').value), fechamento:$('ncFech').value, vencimento:$('ncVenc').value };
+    rodar('novoCartao',[d],x=>{ fechar('mNovoCartao'); K=M=A=null; ajustesOk=false; CARTAO_ATUAL=x.id; guardar('mcf_cartao',x.id); irAba('cartao'); rodar('obterCartao',[],montarCartao); toast('✅ Cartão "'+d.nome+'" adicionado.'); },'Salvando…');
+  }
+  function removerCartao(b){
+    const nome=$('jCartaoSel').textContent;
+    if(!b.dataset.ok){ b.dataset.ok='1'; b.textContent='Toque de novo para remover "'+nome+'" e o histórico dele'; setTimeout(()=>{ delete b.dataset.ok; b.textContent='Remover este cartão'; },6000); return; }
+    rodar('removerCartao',[CARTAO_ATUAL],()=>{ CARTAO_ATUAL=''; guardar('mcf_cartao',''); K=M=A=null; ajustesOk=false; irAba('cartao'); rodar('obterCartao',[],montarCartao); toast('Cartão removido.'); },'Removendo…');
+  }
+
   function montarCartao(d){
-    C=d;
+    C=d; montarSeletor();
     $('cNome').textContent=d.cartao;
     $('cCiclo').textContent='Compras de '+d.inicio+' a '+d.fecha+' · vence em '+d.vence;
     $('cValor').textContent=brl(d.valor);

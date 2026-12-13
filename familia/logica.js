@@ -4,6 +4,12 @@
 var MC = (function () {
   var CHAVE = 'mcf_dados_v1';
   var dados = { abas: {}, props: {} };
+  // Vários cartões: cada cartão tem suas próprias abas de Ajustes, Fatura e Plano, e seus alertas.
+  // O 1º cartão ("c1") usa os nomes originais, para os dados de quem já usava o app continuarem valendo.
+  var cartao = 'c1';
+  var ABAS_DO_CARTAO = { 'Configurações': 1, 'Fatura': 1, 'Plano Semanal': 1 };
+  function nomeReal(n) { return ABAS_DO_CARTAO[n] && cartao !== 'c1' ? n + '#' + cartao : n; }
+  function propReal(k) { return /^alerta_/.test(k) && cartao !== 'c1' ? cartao + ':' + k : k; }
 
   function reviver(k, v) { return v && typeof v === 'object' && v.$d ? new Date(v.$d) : v; }
   function serializar() {
@@ -75,8 +81,8 @@ var MC = (function () {
     return S;
   }
   var planilhaFalsa = {
-    getSheetByName: function (n) { return dados.abas[n] ? aba(n) : null; },
-    insertSheet: function (n) { dados.abas[n] = dados.abas[n] || []; return aba(n); },
+    getSheetByName: function (n) { n = nomeReal(n); return dados.abas[n] ? aba(n) : null; },
+    insertSheet: function (n) { n = nomeReal(n); dados.abas[n] = dados.abas[n] || []; return aba(n); },
     getUrl: function () { return '#'; }, getId: function () { return 'local'; },
     rename: function () {}, setActiveSheet: function () {}
   };
@@ -86,9 +92,9 @@ var MC = (function () {
   window.SpreadsheetApp = { openById: function () { return planilhaFalsa; }, flush: function () {} };
   window.PropertiesService = { getScriptProperties: function () {
     return {
-      getProperty: function (k) { return Object.prototype.hasOwnProperty.call(dados.props, k) ? dados.props[k] : null; },
-      setProperty: function (k, v) { dados.props[k] = String(v); },
-      deleteProperty: function (k) { delete dados.props[k]; },
+      getProperty: function (k) { k = propReal(k); return Object.prototype.hasOwnProperty.call(dados.props, k) ? dados.props[k] : null; },
+      setProperty: function (k, v) { dados.props[propReal(k)] = String(v); },
+      deleteProperty: function (k) { delete dados.props[propReal(k)]; },
       getKeys: function () { return Object.keys(dados.props); },
       getProperties: function () { return Object.assign({}, dados.props); }
     };
@@ -112,6 +118,18 @@ var MC = (function () {
 
   return {
     vazio: function () { return !dados.abas['Configurações']; },
+    usar: function (id) { cartao = id || 'c1'; },
+    cartaoAtual: function () { return cartao; },
+    /** Os nomes de quem usa valem para todos os cartões: ficam nos Ajustes do 1º cartão. */
+    pessoasBase: function () { var c = dados.abas['Configurações']; return c && c[8] ? String(c[8][1] || '') : ''; },
+    gravarPessoas: function (t) { var c = dados.abas['Configurações']; if (c) { c[8] = c[8] || ['Pessoas']; c[8][1] = t; } },
+    apagarAbasCartao: function (id) {
+      Object.keys(ABAS_DO_CARTAO).forEach(function (n) {
+        if (id === 'c1') { if (n !== 'Configurações') dados.abas[n] = [dados.abas[n] && dados.abas[n][0] || []]; }
+        else delete dados.abas[n + '#' + id];
+      });
+      Object.keys(dados.props).forEach(function (k) { if (k.indexOf(id + ':') === 0 || (id === 'c1' && /^alerta_/.test(k))) delete dados.props[k]; });
+    },
     salvar: salvar,
     exportar: function () { return serializar(); },
     importar: function (texto) {
@@ -334,7 +352,7 @@ function salvarAjustes_(a) {
   aba_(ABA_CONFIG).getRange(2, 2, 7, 1).setValues([[teto], [meta], [fech], [venc],
     [String(a.cartao || 'Meu cartão').slice(0, 40)], [faixas.join(', ')], [emails.join(', ')]]);
   const pes = String(a.pessoas || '').split(/[,;]+/).map(function (p) { return p.trim().slice(0, 20); }).filter(String).slice(0, 4);
-  if (pes.length) aba_(ABA_CONFIG).getRange(9, 2).setValue(pes.join(', '));
+  if (pes.length) MC.gravarPessoas(pes.join(', '));
   SpreadsheetApp.flush();
   return obterAjustes_();
 }
@@ -675,7 +693,9 @@ function contasDoMes_(ym, contas, pagos, fatVenc, hoje) {
     if (!p.mostra) return;
     const pago = pagosMes[c.nome] || null;
     let valor = c.valor;
-    if (/cart/i.test(c.tipo) && fatVenc[ym] != null) valor = fatVenc[ym];
+    const fv = fatVenc[c.nome] || fatVenc._padrao || {};
+    if (/cart/i.test(c.tipo) && fv[ym] != null) valor = fv[ym];
+    if (/cart/i.test(c.tipo) && fv[ym] == null && !pago && !(c.valor > 0)) return;
     let situacao = '';
     if (!pago) {
       if (ym < hojeYm) situacao = 'vencida';
@@ -701,7 +721,7 @@ function contasDoMes_(ym, contas, pagos, fatVenc, hoje) {
 function montarContas_(ym) {
   const cfg = lerConfig_();
   const hoje = hoje_();
-  const lista = contasDoMes_(ym, lerContas_(), lerPagamentos_(), faturaPorVencimento_(cfg), hoje);
+  const lista = contasDoMes_(ym, lerContas_(), lerPagamentos_(), fatVencTodos_(), hoje);
   let prev = 0, pago = 0, qtdPagas = 0;
   lista.forEach(function (c) { prev += c.efetivo; if (c.pago) { pago += c.pago.valor; qtdPagas++; } });
   return {
@@ -734,7 +754,7 @@ function resumoMes_(ym, base) {
 function base_() {
   const cfg = lerConfig_();
   return { cfg: cfg, hoje: hoje_(), contas: lerContas_(), pagos: lerPagamentos_(),
-    fatVenc: faturaPorVencimento_(cfg), entradas: lerEntradas_() };
+    fatVenc: fatVencTodos_(), entradas: lerEntradas_() };
 }
 
 function montarMes_(ym) {
@@ -888,7 +908,7 @@ function lerConfig_() {
   const v = aba_(ABA_CONFIG).getRange(2, 2, 8, 1).getValues().map(function (r) { return r[0]; });
   let faixas = String(v[5] || '50, 70, 90').split(/[^\d.]+/).map(Number).filter(function (x) { return x > 0 && x < 100; });
   if (faixas.length !== 3) faixas = [50, 70, 90];
-  const pessoas = String(v[7] || 'Eu').split(/[,;]+/).map(function (p) { return p.trim(); }).filter(String);
+  const pessoas = String(MC.pessoasBase() || v[7] || 'Eu').split(/[,;]+/).map(function (p) { return p.trim(); }).filter(String);
   return {
     teto: Number(v[0]) || 0, meta: Number(v[1]) || 0,
     fechamento: Math.min(28, Math.max(1, Number(v[2]) || 24)),
@@ -1005,11 +1025,111 @@ function prepararNovo_(d) {
   nova(ABA_FATURA, ['Fatura que fecha em', 'Atualizado em', 'Valor da fatura', 'Quem atualizou']);
   const ct = nova(ABA_CONTAS, ['Conta', 'Valor padrão', 'Dia de vencimento', '1ª parcela (aaaa-mm)', 'Total de parcelas', 'Ativa? (Sim/Não)', 'Tipo', 'Até (aaaa-mm)']);
   ct.appendRow(['Fatura ' + cartao, 0, venc, '', '', 'Sim', 'Cartão', '']);
+  PropertiesService.getScriptProperties().setProperty('CARTOES', JSON.stringify([{ id: 'c1', nome: cartao, conta: 'Fatura ' + cartao }]));
   nova(ABA_PAG, ['Mês (aaaa-mm)', 'Conta', 'Valor pago', 'Pago em', 'ID', 'Quem pagou']);
   nova(ABA_ENT, ['Mês (aaaa-mm)', 'Fonte', 'Valor', 'Quem lançou', 'Registrado em', 'ID']);
   PropertiesService.getScriptProperties().setProperty('INICIO_YM', Utilities.formatDate(new Date(), FUSO, 'yyyy-MM'));
   _inicio = null;
   return true;
+}
+
+/* ============================ Vários cartões ============================ */
+function cartoes_() {
+  const props = PropertiesService.getScriptProperties();
+  let lista = null;
+  try { lista = JSON.parse(props.getProperty('CARTOES') || 'null'); } catch (e) {}
+  if (!Array.isArray(lista) || !lista.length) {
+    // quem já usava o app antes dos vários cartões: o cartão existente vira o 1º
+    const atual = MC.cartaoAtual(); MC.usar('c1');
+    const cfg = lerConfig_(); MC.usar(atual);
+    const conta = lerContas_().filter(function (c) { return /cart/i.test(c.tipo); })[0];
+    lista = [{ id: 'c1', nome: cfg.cartao, conta: conta ? conta.nome : 'Fatura ' + cfg.cartao }];
+    props.setProperty('CARTOES', JSON.stringify(lista));
+  }
+  return lista;
+}
+function gravarCartoes_(lista) { PropertiesService.getScriptProperties().setProperty('CARTOES', JSON.stringify(lista)); }
+
+/** Valor da fatura de cada cartão por mês de vencimento, indexado pelo nome da conta ligada ao cartão. */
+function fatVencTodos_() {
+  const lista = cartoes_(), atual = MC.cartaoAtual(), out = {};
+  lista.forEach(function (k) {
+    MC.usar(k.id);
+    const m = faturaPorVencimento_(lerConfig_());
+    out[k.conta] = m;
+    if (lista.length === 1) out._padrao = m;
+  });
+  MC.usar(atual);
+  return out;
+}
+
+function listarCartoes_() {
+  const lista = cartoes_(), atual = MC.cartaoAtual();
+  let valor = 0, teto = 0;
+  const itens = lista.map(function (k) {
+    MC.usar(k.id);
+    const d = montarCartao_();
+    valor += d.valor; teto += d.teto;
+    return { id: k.id, nome: d.cartao, valor: d.valor, teto: d.teto, pct: d.pct, nivel: d.nivel, nomeNivel: d.nomeNivel, fecha: d.fecha, vence: d.vence };
+  });
+  MC.usar(atual);
+  const cfg = lerConfig_();
+  const pct = teto > 0 ? valor * 100 / teto : 0;
+  return { cartoes: itens, total: { valor: arred_(valor), teto: arred_(teto), pct: Math.round(pct * 10) / 10, nivel: nivel_(pct, cfg.faixas), nomeNivel: NIVEIS[nivel_(pct, cfg.faixas)] } };
+}
+
+function novoCartao_(d) {
+  d = d || {};
+  const nome = String(d.nome || '').trim().slice(0, 40);
+  const teto = arred_(Number(d.teto));
+  const fech = Math.round(Number(d.fechamento)), venc = Math.round(Number(d.vencimento));
+  if (!nome) throw new Error('Digite o nome do cartão.');
+  if (!(teto > 0)) throw new Error('Digite o teto deste cartão.');
+  if (!(fech >= 1 && fech <= 28) || !(venc >= 1 && venc <= 28)) throw new Error('Dias de fechamento e vencimento: de 1 a 28.');
+  const lista = cartoes_();
+  if (lista.length >= 6) throw new Error('O app aceita até 6 cartões.');
+  if (lista.some(function (k) { return k.nome.toLowerCase() === nome.toLowerCase(); })) throw new Error('Já existe um cartão com esse nome.');
+  let n = 1; lista.forEach(function (k) { n = Math.max(n, Number(String(k.id).slice(1)) || 1); });
+  const id = 'c' + (n + 1);
+  const atual = MC.cartaoAtual();
+  MC.usar(id);
+  const ss = planilha_();
+  const cfg = ss.insertSheet(ABA_CONFIG); cfg.clear();
+  cfg.getRange(1, 1, 9, 2).setValues([['Item', 'Valor'],
+    ['Teto da fatura (R$)', teto], ['Meta da fatura (R$)', 0], ['Dia de fechamento', fech], ['Dia de vencimento', venc],
+    ['Nome do cartão', nome], ['Faixas de alerta (%)', '50, 70, 90'], ['E-mails', ''], ['Pessoas', '']]);
+  const fat = ss.insertSheet(ABA_FATURA); fat.clear();
+  fat.getRange(1, 1, 1, 4).setValues([['Fatura que fecha em', 'Atualizado em', 'Valor da fatura', 'Quem atualizou']]);
+  MC.usar(atual);
+  let conta = 'Fatura ' + nome, i = 2;
+  const nomesContas = lerContas_().map(function (c) { return c.nome.toLowerCase(); });
+  while (nomesContas.indexOf(conta.toLowerCase()) >= 0) conta = 'Fatura ' + nome + ' ' + (i++);
+  aba_(ABA_CONTAS).appendRow([conta, 0, venc, '', '', 'Sim', 'Cartão', '']);
+  lista.push({ id: id, nome: nome, conta: conta });
+  gravarCartoes_(lista);
+  return { id: id, lista: listarCartoes_() };
+}
+
+function removerCartao_(id) {
+  const lista = cartoes_();
+  if (lista.length < 2) throw new Error('É preciso ter pelo menos um cartão.');
+  const k = lista.filter(function (x) { return x.id === id; })[0];
+  if (!k) throw new Error('Cartão não encontrado.');
+  // a conta da fatura some a partir do mês que vem (o mês atual continua no histórico)
+  const ym = Utilities.formatDate(hoje_(), FUSO, 'yyyy-MM');
+  try { removerConta_(k.conta, somaMes_(ym, 1)); } catch (e) {}
+  MC.apagarAbasCartao(id);
+  const resto = lista.filter(function (x) { return x.id !== id; });
+  gravarCartoes_(resto);
+  MC.usar(resto[0].id);
+  return listarCartoes_();
+}
+
+/** Mantém o nome do cartão no registro igual ao dos Ajustes. */
+function sincronizarNomeCartao_() {
+  const lista = cartoes_(), id = MC.cartaoAtual(), cfg = lerConfig_();
+  lista.forEach(function (k) { if (k.id === id) k.nome = cfg.cartao; });
+  gravarCartoes_(lista);
 }
 
 const ACOES_ = {
@@ -1028,14 +1148,24 @@ const ACOES_ = {
   obterAjustes: function (a) { return obterAjustes_(); },
   salvarAjustes: function (a) { return salvarAjustes_(a[0]); },
   salvarPlano: function (a) { return salvarPlano_(a[0]); },
-  prepararNovo: function (a) { return prepararNovo_(a[0]); }
+  prepararNovo: function (a) { return prepararNovo_(a[0]); },
+  listarCartoes: function (a) { return listarCartoes_(); },
+  novoCartao: function (a) { return novoCartao_(a[0]); },
+  removerCartao: function (a) { return removerCartao_(a[0]); }
 };
-const SO_LEITURA_ = { obterInicio: 1, obterCartao: 1, obterContas: 1, obterMes: 1, obterAno: 1, obterAjustes: 1 };
+const SO_LEITURA_ = { obterInicio: 1, obterCartao: 1, obterContas: 1, obterMes: 1, obterAno: 1, obterAjustes: 1, listarCartoes: 1 };
 function executarLocal(acao, args) {
   const fn = ACOES_[acao];
   if (!fn) throw new Error('Ação desconhecida.');
   _ss = null; _inicio = null;
+  // cartão escolhido na tela (se ainda existir); senão, o primeiro
+  if (acao !== 'prepararNovo' && !MC.vazio()) {
+    const lista = cartoes_();
+    const quer = (typeof CARTAO_ATUAL !== 'undefined' && CARTAO_ATUAL) || '';
+    MC.usar(lista.some(function (k) { return k.id === quer; }) ? quer : lista[0].id);
+  } else MC.usar('c1');
   const r = fn(args || []);
+  if (acao === 'salvarAjustes') sincronizarNomeCartao_();
   if (!SO_LEITURA_[acao]) MC.salvar();
   return JSON.parse(JSON.stringify(r)); // mesma forma que chegaria do servidor
 }
